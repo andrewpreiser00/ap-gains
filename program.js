@@ -31,7 +31,7 @@ window.PROGRAM = {
       name: "Lower A",
       tag: "heavy",
       day: "Monday",
-      focus: "quads, calves",
+      focus: "Quads · Calves",
       lifts: [
         {
           id: "la-band-jumps",
@@ -89,7 +89,7 @@ window.PROGRAM = {
       name: "Upper A",
       tag: "heavy",
       day: "Tuesday",
-      focus: "chest, flat press",
+      focus: "Chest · Flat Press",
       lifts: [
         {
           id: "ua-seated-chest-press",
@@ -148,7 +148,7 @@ window.PROGRAM = {
       name: "Lower B",
       tag: "higher rep",
       day: "Friday",
-      focus: "quads, glutes, single-leg",
+      focus: "Quads · Glutes · Single-Leg",
       lifts: [
         {
           id: "lb-hack-squat",
@@ -207,7 +207,7 @@ window.PROGRAM = {
       name: "Upper B",
       tag: "higher rep",
       day: "Saturday",
-      focus: "chest, incline press",
+      focus: "Chest · Incline Press",
       lifts: [
         {
           id: "ub-incline-smith-press",
@@ -298,10 +298,6 @@ window.PROGRAM = {
     {
       title: "Phase",
       text: "8 weeks of gaining, then maintenance."
-    },
-    {
-      title: "Per leg",
-      text: "Per leg means each set is done on both legs."
     }
   ]
 };

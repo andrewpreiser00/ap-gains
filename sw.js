@@ -7,7 +7,7 @@
   Your saved workouts are not stored here; they live in the browser's own
   storage and are never touched by this file.
 */
-var CACHE = 'ap-gains-files-v2';
+var CACHE = 'ap-gains-files-v3';
 
 var FILES = [
   './',
@@ -59,23 +59,51 @@ self.addEventListener('fetch', function (event) {
   if (url.origin !== self.location.origin) return;
 
   // Opening the app (any address inside it) always gets the app page.
-  var key = req.mode === 'navigate' ? './' : req;
+  var isNav = req.mode === 'navigate';
+  var key = isNav ? './' : req;
+  var isIcon = url.pathname.indexOf('/icons/') >= 0;
 
   event.respondWith(
     caches.open(CACHE).then(function (cache) {
       return cache.match(key, { ignoreSearch: true }).then(function (hit) {
-        var fresh = fetch(req.mode === 'navigate' ? new Request('./', { cache: 'no-cache' }) : new Request(req.url, { cache: 'no-cache' }))
+        var fresh = fetch(isNav ? new Request('./', { cache: 'no-cache' }) : new Request(req.url, { cache: 'no-cache' }))
           .then(function (res) {
             if (res && res.ok && !res.redirected) cache.put(key, res.clone());
             return res;
           });
-        if (hit) {
-          // Serve from the phone now, update quietly in the background.
+
+        if (isIcon && hit) {
           event.waitUntil(fresh.catch(function () { return null; }));
           return hit;
         }
-        return fresh.catch(function () {
+
+        // For app code & HTML: try network first (1.5s cap) so updates land immediately,
+        // falling back to the cached copy when offline or on slow gym signal.
+        var fallback = function () {
+          if (hit) return hit;
           return new Response('AP Gains is offline and this file is not saved on the phone yet.', { status: 503, headers: { 'Content-Type': 'text/plain' } });
+        };
+        if (!hit) return fresh.catch(fallback);
+
+        return new Promise(function (resolve) {
+          var settled = false;
+          var timer = setTimeout(function () {
+            if (!settled) { settled = true; resolve(hit); }
+          }, 1500);
+
+          fresh.then(function (res) {
+            if (!settled) {
+              settled = true;
+              clearTimeout(timer);
+              resolve(res && res.ok ? res : hit);
+            }
+          }, function () {
+            if (!settled) {
+              settled = true;
+              clearTimeout(timer);
+              resolve(hit);
+            }
+          });
         });
       });
     })

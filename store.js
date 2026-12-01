@@ -222,6 +222,24 @@
       return s;
     },
 
+    updateSession: function (session) {
+      if (!session || !session.id) return null;
+      var d = loadDb();
+      var idx = -1;
+      for (var i = 0; i < d.sessions.length; i++) if (d.sessions[i].id === session.id) { idx = i; break; }
+      if (idx < 0) return null;
+      var s = cleanSession(session);
+      if (!s) return null;
+      s.id = session.id;
+      d.sessions[idx] = s;
+      d.sessions.sort(function (a, b) {
+        if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+        return a.id - b.id;
+      });
+      saveDb();
+      return s;
+    },
+
     deleteSession: function (id) {
       var d = loadDb();
       d.sessions = d.sessions.filter(function (s) { return s.id !== id; });
