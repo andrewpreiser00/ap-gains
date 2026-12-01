@@ -18,8 +18,8 @@
     empty on the Workout screen (it is still saved, under the old id).
   - Every id must be different from every other id in this file.
   - optional: "Some label" makes a lift optional. It still gets a checkbox.
-  - target: "3 rounds" replaces the sets x reps text when a lift is not
-    counted in sets and reps.
+  - target: "3 x 10 to 12 per leg" replaces the sets x reps text shown under
+    the lift. Keep sets, repsLow and repsHigh on the lift as well.
 */
 window.PROGRAM = {
 
@@ -33,13 +33,6 @@ window.PROGRAM = {
       day: "Monday",
       focus: "Quads · Calves",
       lifts: [
-        {
-          id: "la-band-jumps",
-          name: "Band jumps",
-          optional: "Optional primer",
-          machine: "",
-          sets: 3, repsLow: 5, repsHigh: 5
-        },
         {
           id: "la-pendulum-squat",
           name: "Pendulum squat",
@@ -109,7 +102,7 @@ window.PROGRAM = {
         },
         {
           id: "ua-pec-fly",
-          name: "Pec fly",
+          name: "Pec fly machine",
           machine: "Select Pectoral Fly or Plate Loaded Super Fly",
           sets: 3, repsLow: 10, repsHigh: 12,
           why: "Loads the chest at full stretch without triceps limiting it",
@@ -117,7 +110,7 @@ window.PROGRAM = {
         },
         {
           id: "ua-preacher-curl",
-          name: "Preacher curl",
+          name: "Preacher curl machine",
           machine: "Hammer Strength Plate Loaded Seated Biceps",
           sets: 4, repsLow: 8, repsHigh: 10,
           why: "Hardest at the bottom where the biceps is lengthened",
@@ -125,7 +118,7 @@ window.PROGRAM = {
         },
         {
           id: "ua-seated-dip",
-          name: "Seated dip",
+          name: "Seated dip machine",
           machine: "Hammer Strength Plate Loaded Seated Dip",
           sets: 3, repsLow: 8, repsHigh: 10,
           why: "Triceps plus extra lower-chest volume",
@@ -133,7 +126,7 @@ window.PROGRAM = {
         },
         {
           id: "ua-lateral-raise",
-          name: "Lateral raise",
+          name: "Lateral raise machine",
           machine: "Hammer Strength Select Lateral Raise",
           sets: 3, repsLow: 12, repsHigh: 15,
           why: "Side delts get almost nothing from presses and rows",
@@ -160,9 +153,10 @@ window.PROGRAM = {
         },
         {
           id: "lb-single-leg-squat",
-          name: "Single-leg squat (per leg)",
+          name: "Single-leg squat machine",
           machine: "Single-leg squat machine (footrest and plate loader)",
           sets: 3, repsLow: 10, repsHigh: 12,
+          target: "3 x 10 to 12 per leg",
           why: "Deep hip bend loads the glutes stretched and evens out the legs",
           cues: "Sink deep, drive through the whole front foot"
         },
@@ -192,9 +186,10 @@ window.PROGRAM = {
         },
         {
           id: "lb-glute-kickback",
-          name: "Glute kickback (per leg)",
+          name: "Glute kickback machine",
           machine: "Life Fitness Insignia Glute",
           sets: 3, repsLow: 10, repsHigh: 12,
+          target: "3 x 10 to 12 per leg",
           why: "Second direct glute session",
           cues: "Do not arch the lower back, push straight back"
         }
@@ -227,7 +222,7 @@ window.PROGRAM = {
         },
         {
           id: "ub-decline-press",
-          name: "Decline press",
+          name: "Decline press machine",
           machine: "Hammer Strength Iso Lateral Decline Chest Press",
           sets: 3, repsLow: 10, repsHigh: 12,
           why: "Second chest angle for the day at a lower shoulder cost",
@@ -256,13 +251,6 @@ window.PROGRAM = {
           sets: 3, repsLow: 12, repsHigh: 15,
           why: "Stretches the biceps at the shoulder, which the preacher curl cannot",
           cues: "Face away from the stack, elbow stays behind the torso, one arm at a time"
-        },
-        {
-          id: "ub-farmer-carries",
-          name: "Farmer carries",
-          optional: "Optional finisher",
-          machine: "",
-          target: "3 rounds"
         }
       ]
     }
