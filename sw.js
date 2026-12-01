@@ -7,7 +7,7 @@
   Your saved workouts are not stored here; they live in the browser's own
   storage and are never touched by this file.
 */
-var CACHE = 'ap-gains-files-v1';
+var CACHE = 'ap-gains-files-v2';
 
 var FILES = [
   './',

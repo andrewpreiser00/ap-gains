@@ -334,14 +334,22 @@
   function show(kids, pageClass) {
     appEl.textContent = '';
     appEl.className = 'page' + (pageClass ? ' ' + pageClass : '');
+    // Design system: the workout itself is dark, every browsing screen is light.
+    var dark = /(^| )workout( |$)/.test(pageClass || '');
+    document.documentElement.setAttribute('data-mode', dark ? 'dark' : 'light');
     add(appEl, kids);
   }
 
-  function topBar(title, sub) {
+  function topBar(title, kicker) {
     return el('header', { class: 'bar' }, [
-      el('h1', { text: title }),
-      sub ? el('p', { class: 'bar-sub', text: sub }) : null
+      kicker ? el('p', { class: 'kicker', text: kicker }) : null,
+      el('h1', { text: title })
     ]);
+  }
+
+  // A label on the left and its value on the right.
+  function kv(label, value) {
+    return el('p', { class: 'kv' }, [el('span', { class: 'k', text: label }), el('span', { class: 'v', text: value })]);
   }
 
   // A big button pinned to the bottom edge, so going back never needs a stretch.
@@ -363,7 +371,7 @@
   function viewHome() {
     var active = Store.active();
     var next = nextUp();
-    var kids = [el('header', { class: 'bar home-bar' }, [el('h1', { text: 'AP Gains' })])];
+    var kids = [topBar('AP Gains', 'Upper / lower split')];
 
     if (notice) {
       kids.push(el('p', { class: 'notice', role: 'status', text: notice }));
@@ -376,19 +384,24 @@
       var inProgress = !!(active && active.workoutId === w.id);
       var isNext = !active && w.id === next;
       var done = lastDone(w.id);
+      var highlight = inProgress || isNext;
+      var rows = [
+        w.day ? kv('Suggested day', w.day) : null,
+        w.focus ? kv('Focus', w.focus) : null,
+        kv('Last done', done ? fmtDate(done) : 'Not yet')
+      ];
+      var top = highlight
+        ? [el('div', { class: 'hero' }, [
+            el('span', { class: 'badge', text: inProgress ? 'In progress' : 'Next up' }),
+            el('h2', { text: w.name }),
+            w.tag ? el('p', { class: 'hero-sub', text: w.tag }) : null
+          ])]
+        : [el('h2', null, [w.name, w.tag ? el('span', { class: 'tag', text: w.tag }) : null])];
       var card = el('a', {
-        class: 'card' + (inProgress || isNext ? ' next' : ''),
+        class: 'card' + (highlight ? ' next' : ''),
         href: '#/workout/' + encodeURIComponent(w.id),
-        'aria-current': inProgress || isNext ? 'true' : null
-      }, [
-        inProgress ? el('span', { class: 'badge', text: 'In progress' }) : (isNext ? el('span', { class: 'badge', text: 'Next up' }) : null),
-        el('h2', null, [w.name, w.tag ? el('span', { class: 'tag', text: w.tag }) : null]),
-        w.day ? el('p', { class: 'card-line' }, [el('span', { class: 'k', text: 'Suggested day ' }), w.day]) : null,
-        w.focus ? el('p', { class: 'card-line' }, [el('span', { class: 'k', text: 'Focus ' }), w.focus]) : null,
-        el('p', { class: 'card-line' }, done
-          ? [el('span', { class: 'k', text: 'Last done ' }), fmtDate(done)]
-          : [el('span', { class: 'k', text: 'Not done yet' })])
-      ]);
+        'aria-current': highlight ? 'true' : null
+      }, top.concat(rows, highlight ? [el('span', { class: 'cta', text: inProgress ? 'Resume workout' : 'Start workout' })] : []));
       card.addEventListener('click', function (e) {
         var a = Store.active();
         if (a && a.workoutId !== w.id && workoutById(a.workoutId)) {
@@ -887,13 +900,13 @@
     var list = el('ol', { class: 'lifts' });
     w.lifts.forEach(function (l) { list.appendChild(liftRow(l)); });
 
-    var sub = [w.tag ? capFirst(w.tag) : '', w.focus ? 'Focus: ' + w.focus : ''].filter(Boolean).join('. ');
+    var sub = [w.tag, w.focus].filter(Boolean).join(' ' + String.fromCharCode(183) + ' ');
 
     show([
       el('header', { class: 'bar' }, [
         el('a', { class: 'back', href: '#/', text: 'Home', 'aria-label': 'Back to Home. This workout stays open.' }),
-        el('h1', { text: w.name }),
-        sub ? el('p', { class: 'bar-sub', text: sub }) : null
+        sub ? el('p', { class: 'kicker', text: sub }) : null,
+        el('h1', { text: w.name })
       ]),
       saveWarn,
       list,
