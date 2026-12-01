@@ -7,7 +7,7 @@
   Your saved workouts are not stored here; they live in the browser's own
   storage and are never touched by this file.
 */
-var CACHE = 'ap-gains-files-v4';
+var CACHE = 'ap-gains-files-v5';
 
 var FILES = [
   './',
@@ -18,11 +18,11 @@ var FILES = [
   'store.js',
   'app.js',
   'manifest.webmanifest',
-  'icons/apple-touch-icon.png',
-  'icons/icon-192.png',
-  'icons/icon-512.png',
-  'icons/icon-maskable-512.png',
-  'icons/favicon-32.png'
+  'icons/bicep-180.png',
+  'icons/bicep-192.png',
+  'icons/bicep-512.png',
+  'icons/bicep-maskable-512.png',
+  'icons/bicep-32.png'
 ];
 
 // Fetch every app file fresh and keep it.
