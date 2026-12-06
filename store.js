@@ -114,6 +114,9 @@
   function cleanActiveItem(it) {
     if (!it || typeof it !== 'object') return null;
     var text = str(it.text);
+    var ts = typeof it.targetSets === 'number' && isFinite(it.targetSets) && it.targetSets > 0
+      ? Math.min(20, Math.floor(it.targetSets))
+      : 0;
     var out = {
       done: !!it.done,
       text: text,
@@ -121,9 +124,10 @@
       nums: text.trim() ? cleanNums(it.nums) : null,
       manual: !!it.manual,
       autoKey: str(it.autoKey),
-      autoDone: !!it.autoDone
+      autoDone: !!it.autoDone,
+      targetSets: ts
     };
-    if (!out.done && !out.text.trim() && !out.swap.trim()) return null;
+    if (!out.done && !out.text.trim() && !out.swap.trim() && !out.targetSets) return null;
     return out;
   }
 

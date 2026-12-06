@@ -32,7 +32,6 @@
   var cleanup = null;               // undoes listeners of the screen being left
   var sheetEl = null;
   var sheetReturnFocus = null;
-  var listening = null;             // { rec, btn } while the in-app mic is on
   var lastDownloadUrl = '';
 
   /* ====================================================================
@@ -208,15 +207,24 @@
   function setsOf(nums) {
     return nums && Array.isArray(nums.sets) ? nums.sets : [];
   }
-  function setPills(nums, compact) {
+  function setPills(nums, compact, onPick, activeIdx) {
     var sets = setsOf(nums);
     if (!sets.length) return null;
     return el('div', { class: 'set-pills' + (compact ? ' compact' : '') }, sets.map(function (s, idx) {
       var val = s.w != null ? fmtNum(s.w) + ' lb \u00d7 ' + s.r : plural(s.r, 'rep', 'reps');
-      return el('span', { class: 'set-pill' }, [
+      var inner = [
         el('span', { class: 'set-idx', text: 'S' + (idx + 1) }),
         el('span', { class: 'set-val', text: val })
-      ]);
+      ];
+      if (typeof onPick === 'function') {
+        return el('button', {
+          type: 'button',
+          class: 'set-pill editable' + (activeIdx === idx ? ' editing' : ''),
+          'aria-label': 'Edit set ' + (idx + 1) + ': ' + val,
+          onclick: function () { onPick(idx); }
+        }, inner);
+      }
+      return el('span', { class: 'set-pill' }, inner);
     }));
   }
 
@@ -753,7 +761,7 @@
      ==================================================================== */
 
   function blankItem() {
-    return { done: false, text: '', swap: '', nums: null, manual: false, autoKey: '', autoDone: false };
+    return { done: false, text: '', swap: '', nums: null, manual: false, autoKey: '', autoDone: false, targetSets: 0 };
   }
 
   function readUi() {
@@ -801,7 +809,7 @@
     }
 
     var afterMount = [];
-    var micButtons = [];
+    var commitPendingCallbacks = [];
     var closed = false;
 
     function getItem(liftId) {
@@ -816,7 +824,7 @@
       if (!a || a.workoutId !== w.id) a = { workoutId: w.id, date: today(), items: {} };
       var it = a.items[liftId] || (a.items[liftId] = blankItem());
       change(it);
-      if (!it.done && !(it.text && it.text.trim()) && !(it.swap && it.swap.trim())) delete a.items[liftId];
+      if (!it.done && !(it.text && it.text.trim()) && !(it.swap && it.swap.trim()) && !it.targetSets) delete a.items[liftId];
       Store.saveActive(Object.keys(a.items).length ? a : null);
       discardBtn.hidden = !Store.active();
       saveWarn.hidden = Store.ok();
@@ -863,27 +871,73 @@
       var tip = progression(lift, last);
       if (tip) li.appendChild(el('p', { class: 'hint', text: tip }));
 
-      var ta = el('textarea', {
-        id: 't-' + uid,
-        class: 'update',
-        rows: '1',
-        placeholder: 'e.g. 135x8, 155x8, 175x6',
-        enterkeyhint: 'done',
-        autocapitalize: 'sentences',
-        autocomplete: 'off'
+      var defaultSets = lift.sets || 3;
+      var editingIdx = -1;
+
+      if (start.text && !start.nums) {
+        var migrated = readNums(start.text, hint);
+        if (migrated) start.nums = migrated;
+      }
+
+      function targetSetsOf(cur) {
+        return cur && cur.targetSets > 0 ? cur.targetSets : defaultSets;
+      }
+
+      var setsStatus = el('span', { class: 'sets-status' });
+      var stepMinus = el('button', { type: 'button', class: 'step-btn', text: '\u2212', 'aria-label': 'Decrease sets for ' + lift.name });
+      var stepVal = el('span', { class: 'step-val' });
+      var stepPlus = el('button', { type: 'button', class: 'step-btn', text: '+', 'aria-label': 'Add set for ' + lift.name });
+      var setsBar = el('div', { class: 'sets-bar' }, [
+        setsStatus,
+        el('div', { class: 'set-stepper' }, [stepMinus, stepVal, stepPlus])
+      ]);
+
+      var pillsHost = el('div', { class: 'set-pills-host', hidden: true });
+
+      var entryLbl = el('span', { class: 'set-entry-lbl', text: 'Set 1' });
+      var rIn = el('input', {
+        type: 'text',
+        inputmode: 'numeric',
+        pattern: '[0-9]*',
+        id: 'r-' + uid,
+        class: 'set-in set-in-r',
+        placeholder: 'Reps',
+        enterkeyhint: 'next',
+        autocomplete: 'off',
+        'aria-label': 'Reps'
       });
-      ta.value = start.text || '';
+      var wIn = el('input', {
+        type: 'text',
+        inputmode: 'decimal',
+        id: 'w-' + uid,
+        class: 'set-in set-in-w',
+        placeholder: 'Weight',
+        enterkeyhint: 'done',
+        autocomplete: 'off',
+        'aria-label': 'Weight in pounds'
+      });
+      var goBtn = el('button', { type: 'button', class: 'set-go', text: 'Enter' });
 
-      var mic = el('button', { type: 'button', class: 'mic', 'aria-label': 'Dictate what I did for ' + lift.name, 'aria-pressed': 'false' }, [micIcon()]);
-      micButtons.push(mic);
+      var editMsg = el('span', { class: 'set-edit-msg' });
+      var delSetBtn = el('button', { type: 'button', class: 'set-mini-btn danger', text: 'Delete' });
+      var cancelEditBtn = el('button', { type: 'button', class: 'set-mini-btn', text: 'Cancel' });
+      var editBar = el('div', { class: 'set-edit-bar', hidden: true }, [
+        editMsg,
+        el('div', { class: 'set-edit-btns' }, [delSetBtn, cancelEditBtn])
+      ]);
 
-      li.appendChild(el('label', { class: 'k field-label', for: 't-' + uid, text: 'What I did' }));
-      li.appendChild(el('div', { class: 'field' }, [ta, mic]));
+      var entryBox = el('div', { class: 'sets-entry-wrap' }, [
+        el('div', { class: 'set-entry' }, [entryLbl, rIn, wIn, goBtn]),
+        editBar
+      ]);
+      var doneNote = el('p', { class: 'sets-done-note', hidden: true, text: 'Tap any set above to edit, or + to add a set.' });
 
-      var readLine = el('p', { class: 'readas', hidden: true });
-      var fixBox = el('div', { class: 'fix', hidden: true });
-      li.appendChild(readLine);
-      li.appendChild(fixBox);
+      li.appendChild(el('div', { class: 'sets-wrap' }, [
+        setsBar,
+        pillsHost,
+        entryBox,
+        doneNote
+      ]));
 
       var swapBtn = el('button', { type: 'button', class: 'chip', text: 'Swap machine', 'aria-expanded': 'false' });
       var whyBtn = (lift.why || lift.cues)
@@ -918,11 +972,6 @@
 
       /* ----- drawing the parts that change ----- */
 
-      function grow() {
-        ta.style.height = 'auto';
-        ta.style.height = Math.max(ta.scrollHeight, 52) + 'px';
-      }
-
       function drawMachine(cur) {
         var swap = cur && cur.swap ? cur.swap.trim() : '';
         if (swap) {
@@ -938,29 +987,13 @@
         machineP.hidden = !machineP.textContent;
       }
 
-      function drawReadAs(cur) {
-        readLine.textContent = '';
-        var pills = cur && hasText(cur) ? setPills(cur.nums, false) : null;
-        if (pills) {
-          add(readLine, [
-            el('div', { class: 'readas-main' }, [
-              cur.manual ? el('span', { class: 'readas-text', text: 'Sets (corrected)' }) : null,
-              pills
-            ]),
-            el('button', { type: 'button', class: 'link', text: 'Fix', 'aria-label': 'Fix the sets read for ' + lift.name, onclick: openFix })
-          ]);
-          readLine.hidden = false;
-        } else if (cur && hasText(cur) && cur.manual) {
-          // He removed the numbers himself. Keep a way to bring them back.
-          add(readLine, [
-            el('span', { class: 'readas-text', text: 'No sets kept.' }),
-            el('button', { type: 'button', class: 'link', text: 'Fix', 'aria-label': 'Fix the sets read for ' + lift.name, onclick: openFix })
-          ]);
-          readLine.hidden = false;
-        } else {
-          readLine.hidden = true;
-          fixBox.hidden = true;
-        }
+      function pickSet(idx) {
+        var cur = getItem(lift.id);
+        var sets = setsOf(cur && cur.nums);
+        if (idx < 0 || idx >= sets.length) return;
+        editingIdx = idx;
+        refresh();
+        try { rIn.focus(); rIn.select && rIn.select(); } catch (e) { /* fine */ }
       }
 
       function refresh() {
@@ -969,52 +1002,168 @@
         li.classList.toggle('done', done);
         if (chk.checked !== done) chk.checked = done;
         drawMachine(cur);
-        drawReadAs(cur);
+
+        var sets = setsOf(cur && cur.nums);
+        var target = Math.max(targetSetsOf(cur), sets.length || 0, 1);
+        if (editingIdx >= sets.length) editingIdx = -1;
+
+        setsStatus.textContent = 'Sets \u00b7 ' + sets.length + ' of ' + target;
+        stepVal.textContent = plural(target, 'set', 'sets');
+        stepMinus.disabled = target <= 1;
+        stepPlus.disabled = target >= 20;
+
+        pillsHost.textContent = '';
+        var pills = cur && cur.nums ? setPills(cur.nums, false, pickSet, editingIdx) : null;
+        if (pills) {
+          pillsHost.appendChild(pills);
+          pillsHost.hidden = false;
+        } else {
+          pillsHost.hidden = true;
+        }
+
+        if (editingIdx >= 0) {
+          var es = sets[editingIdx];
+          entryLbl.textContent = 'Set ' + (editingIdx + 1);
+          rIn.value = es && es.r != null ? String(es.r) : '';
+          wIn.value = es && es.w != null ? fmtNum(es.w) : '';
+          goBtn.textContent = 'Save';
+          editMsg.textContent = 'Editing Set ' + (editingIdx + 1);
+          editBar.hidden = false;
+          entryBox.hidden = false;
+          doneNote.hidden = true;
+        } else if (sets.length < target) {
+          entryLbl.textContent = 'Set ' + (sets.length + 1);
+          goBtn.textContent = 'Enter';
+          editBar.hidden = true;
+          entryBox.hidden = false;
+          doneNote.hidden = true;
+        } else {
+          editBar.hidden = true;
+          entryBox.hidden = true;
+          doneNote.hidden = false;
+        }
       }
 
-      /* ----- the update field ----- */
-
-      var textTimer = null;
-
-      function commitText() {
-        if (textTimer) { clearTimeout(textTimer); textTimer = null; }
-        var val = ta.value;
-        var cur = getItem(lift.id);
-        if ((cur ? cur.text : '') === val) return;
+      function saveSets(liftSets, nextTarget) {
+        var cleaned = liftSets.length && Reader && Reader.clean ? Reader.clean({ sets: liftSets }) : null;
+        var txt = cleaned ? formatNums(cleaned) : '';
         touch(lift.id, function (it) {
-          it.text = val;
-          if (!val.trim()) {
-            it.nums = null;
-            it.manual = false;
-            it.autoKey = '';
-            if (it.autoDone) { it.done = false; it.autoDone = false; }
-            return;
+          it.nums = cleaned;
+          it.text = txt;
+          it.manual = !!cleaned;
+          it.autoKey = '';
+          if (nextTarget != null) it.targetSets = nextTarget;
+          var effTarget = nextTarget != null ? nextTarget : targetSetsOf(it);
+          var count = setsOf(cleaned).length;
+          if (count >= effTarget && count > 0) {
+            it.done = true;
+            it.autoDone = true;
+          } else if (it.autoDone) {
+            it.done = false;
+            it.autoDone = false;
           }
-          var auto = readNums(val, hint);
-          var key = formatNums(auto);
-          // A correction he made by hand stays until the numbers in the text change.
-          if (!(it.manual && it.autoKey === key)) {
-            it.nums = auto;
-            it.manual = false;
-            it.autoKey = '';
+        });
+      }
+
+      function commitSet(keepFocus) {
+        var rv = parseInt(String(rIn.value).replace(/[^0-9]/g, ''), 10);
+        var wv = parseFloat(String(wIn.value).replace(',', '.'));
+        if (!(isFinite(rv) && rv > 0)) {
+          if (keepFocus) { try { rIn.focus(); } catch (e) { /* fine */ } }
+          return false;
+        }
+        var cur = getItem(lift.id);
+        var sets = setsOf(cur && cur.nums).slice();
+        var target = targetSetsOf(cur);
+        var newSet = { w: isFinite(wv) && wv > 0 ? wv : null, r: rv };
+
+        if (editingIdx >= 0 && editingIdx < sets.length) {
+          sets[editingIdx] = newSet;
+          editingIdx = -1;
+        } else {
+          sets.push(newSet);
+          if (sets.length > target) target = sets.length;
+        }
+
+        saveSets(sets, target === defaultSets && !(cur && cur.targetSets) ? null : target);
+        rIn.value = '';
+        wIn.value = '';
+        refresh();
+        if (keepFocus && !entryBox.hidden) {
+          try { rIn.focus(); } catch (e) { /* fine */ }
+        }
+        return true;
+      }
+
+      commitPendingCallbacks.push(function () {
+        if (!entryBox.hidden) commitSet(false);
+      });
+
+      rIn.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' && !e.isComposing) {
+          e.preventDefault();
+          try { wIn.focus(); } catch (err) { /* fine */ }
+        }
+      });
+      wIn.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' && !e.isComposing) {
+          e.preventDefault();
+          commitSet(true);
+        }
+      });
+      goBtn.addEventListener('click', function () { commitSet(true); });
+
+      delSetBtn.addEventListener('click', function () {
+        if (editingIdx < 0) return;
+        var cur = getItem(lift.id);
+        var sets = setsOf(cur && cur.nums).slice();
+        sets.splice(editingIdx, 1);
+        editingIdx = -1;
+        saveSets(sets, null);
+        rIn.value = '';
+        wIn.value = '';
+        refresh();
+        if (!entryBox.hidden) { try { rIn.focus(); } catch (e) { /* fine */ } }
+      });
+
+      cancelEditBtn.addEventListener('click', function () {
+        editingIdx = -1;
+        rIn.value = '';
+        wIn.value = '';
+        refresh();
+      });
+
+      stepMinus.addEventListener('click', function () {
+        var cur = getItem(lift.id);
+        var curTarget = targetSetsOf(cur);
+        if (curTarget <= 1) return;
+        var nextTarget = curTarget - 1;
+        var sets = setsOf(cur && cur.nums).slice();
+        if (sets.length > nextTarget) {
+          sets = sets.slice(0, nextTarget);
+          if (editingIdx >= nextTarget) editingIdx = -1;
+        }
+        saveSets(sets, nextTarget);
+        refresh();
+      });
+
+      stepPlus.addEventListener('click', function () {
+        var cur = getItem(lift.id);
+        var curTarget = targetSetsOf(cur);
+        if (curTarget >= 20) return;
+        var nextTarget = curTarget + 1;
+        editingIdx = -1;
+        rIn.value = '';
+        wIn.value = '';
+        touch(lift.id, function (it) {
+          it.targetSets = nextTarget;
+          if (it.done && it.autoDone && setsOf(it.nums).length < nextTarget) {
+            it.done = false;
+            it.autoDone = false;
           }
-          // Saving an update also checks the box.
-          if (!it.done) { it.done = true; it.autoDone = true; }
         });
         refresh();
-      }
-
-      function onText() {
-        grow();
-        if (textTimer) clearTimeout(textTimer);
-        textTimer = setTimeout(commitText, 180);
-      }
-
-      ta.addEventListener('input', onText);
-      ['change', 'blur', 'compositionend'].forEach(function (ev) { ta.addEventListener(ev, commitText); });
-      ta.addEventListener('keydown', function (e) {
-        // Return closes the keyboard instead of adding a line.
-        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ta.blur(); }
+        if (!entryBox.hidden) { try { rIn.focus(); } catch (e) { /* fine */ } }
       });
 
       chk.addEventListener('change', function () {
@@ -1046,110 +1195,13 @@
         if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); swapIn.blur(); }
       });
 
-      /* ----- correcting the numbers that were read ----- */
-
-      function openFix() {
-        var cur = getItem(lift.id);
-        if (!cur) return;
-        if (!fixBox.hidden) { fixBox.hidden = true; return; }
-        fixBox.textContent = '';
-        var rows = el('div', { class: 'fix-rows' });
-
-        function reindex() {
-          Array.prototype.forEach.call(rows.children, function (row, i) {
-            var lbl = row.querySelector('.fix-idx');
-            if (lbl) lbl.textContent = 'S' + (i + 1);
-          });
-        }
-
-        function addRow(s) {
-          var wIn = el('input', { type: 'text', inputmode: 'decimal', class: 'fix-w', placeholder: 'Weight', 'aria-label': 'Weight in pounds', autocomplete: 'off' });
-          wIn.value = s && s.w != null ? fmtNum(s.w) : '';
-          var rIn = el('input', { type: 'text', inputmode: 'numeric', class: 'fix-r', placeholder: 'Reps', 'aria-label': 'Reps for this set', autocomplete: 'off' });
-          rIn.value = s && s.r != null ? String(s.r) : '';
-          var row = el('div', { class: 'fix-row' }, [
-            el('span', { class: 'fix-idx', text: 'S' + (rows.children.length + 1) }),
-            wIn,
-            el('span', { class: 'unit', text: 'lb \u00d7' }),
-            rIn,
-            el('button', { type: 'button', class: 'fix-del', text: '\u00d7', 'aria-label': 'Remove set', onclick: function () { row.remove(); reindex(); } })
-          ]);
-          rows.appendChild(row);
-          return wIn;
-        }
-
-        var sets = setsOf(cur.nums);
-        if (!sets.length) sets = [null];
-        sets.forEach(addRow);
-
-        function done() {
-          var out = [];
-          Array.prototype.forEach.call(rows.children, function (row) {
-            var wv = parseFloat(String(row.querySelector('.fix-w').value).replace(',', '.'));
-            var rv = parseInt(String(row.querySelector('.fix-r').value).replace(/[^0-9]/g, ''), 10);
-            if (isFinite(rv) && rv > 0) out.push({ w: isFinite(wv) && wv > 0 ? wv : null, r: rv });
-          });
-          var nums = null;
-          try { nums = Reader && Reader.clean ? Reader.clean({ sets: out }) : null; } catch (e) { nums = null; }
-          touch(lift.id, function (it) {
-            it.nums = nums;
-            it.manual = true;
-            it.autoKey = formatNums(readNums(it.text, hint));
-          });
-          fixBox.hidden = true;
-          refresh();
-        }
-
-        function reread() {
-          touch(lift.id, function (it) {
-            it.nums = readNums(it.text, hint);
-            it.manual = false;
-            it.autoKey = '';
-          });
-          fixBox.hidden = true;
-          refresh();
-        }
-
-        function none() {
-          touch(lift.id, function (it) {
-            it.nums = null;
-            it.manual = true;
-            it.autoKey = formatNums(readNums(it.text, hint));
-          });
-          fixBox.hidden = true;
-          refresh();
-        }
-
-        add(fixBox, [
-          el('p', { class: 'k', text: 'Edit sets' }),
-          el('p', { class: 'small', text: 'One row per set. Your written note stays untouched.' }),
-          rows,
-          el('div', { class: 'fix-actions' }, [
-            el('button', { type: 'button', class: 'chip', text: '+ Add set', onclick: function () {
-              var lastRow = rows.lastElementChild;
-              var lastW = lastRow ? parseFloat(String(lastRow.querySelector('.fix-w').value).replace(',', '.')) : NaN;
-              var f = addRow(isFinite(lastW) && lastW > 0 ? { w: lastW, r: '' } : null);
-              try { f.focus(); } catch (e) { /* fine */ }
-            } }),
-            el('button', { type: 'button', class: 'chip', text: 'Read again', onclick: reread }),
-            el('button', { type: 'button', class: 'chip', text: 'No sets', onclick: none })
-          ]),
-          el('button', { type: 'button', class: 'btn primary', text: 'Done', onclick: done })
-        ]);
-        fixBox.hidden = false;
-      }
-
-      /* ----- in-app microphone (only where the browser supports it) ----- */
-
-      mic.addEventListener('click', function () { dictateInto(ta, mic, commitText); });
-
       // A checked lift is dimmed, but never while he is writing in it.
       li.addEventListener('focusin', function (e) {
-        if (e.target && (e.target.tagName === 'TEXTAREA' || e.target.type === 'text')) li.classList.add('editing');
+        if (e.target && e.target.tagName === 'INPUT' && e.target.type !== 'checkbox') li.classList.add('editing');
       });
       li.addEventListener('focusout', function () { li.classList.remove('editing'); });
 
-      afterMount.push(function () { grow(); refresh(); });
+      afterMount.push(function () { refresh(); });
       return li;
     }
 
@@ -1161,14 +1213,13 @@
 
     function flush() {
       if (closed) return;
-      // Belt and braces: make sure whatever is in a field right now is saved.
-      var fields = appEl.querySelectorAll('textarea.update, input.swap-input');
+      commitPendingCallbacks.forEach(function (fn) { fn(); });
+      var fields = appEl.querySelectorAll('input.swap-input');
       Array.prototype.forEach.call(fields, function (f) { f.dispatchEvent(new Event('change')); });
     }
 
     function finish() {
       flush();
-      stopListening();
       var a = Store.active();
       if (!a || a.workoutId !== w.id) {
         finishMsg.textContent = 'Nothing is checked yet, so there is nothing to save.';
@@ -1229,7 +1280,6 @@
         actions: [
           { label: 'Discard', kind: 'danger', fn: function () {
             closed = true;
-            stopListening();
             Store.saveActive(null);
             location.hash = '#/';
           } },
@@ -1284,7 +1334,6 @@
     saveWarn.hidden = Store.ok();
     updateProgress();
     afterMount.forEach(function (fn) { fn(); });
-    setMicVisibility();
 
     // Reopen exactly where he left off after the app was closed.
     if (restoreScroll) {
@@ -1311,102 +1360,7 @@
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('pagehide', onHide);
       document.removeEventListener('visibilitychange', onVis);
-      stopListening();
     };
-  }
-
-  /* ---------- in-app microphone: a bonus on top of keyboard dictation ---------- */
-
-  function micIcon() {
-    var s = sv('svg', { viewBox: '0 0 24 24', width: 26, height: 26, 'aria-hidden': 'true', focusable: 'false' });
-    s.appendChild(sv('rect', { x: 9, y: 3, width: 6, height: 11, rx: 3, fill: 'currentColor' }));
-    s.appendChild(sv('path', { d: 'M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round' }));
-    return s;
-  }
-
-  function speechClass() {
-    return window.SpeechRecognition || window.webkitSpeechRecognition || null;
-  }
-
-  function micAvailable() {
-    return !!speechClass() && !Store.meta().micOff;
-  }
-
-  function setMicVisibility() {
-    document.documentElement.classList.toggle('no-mic', !micAvailable());
-  }
-
-  // The browser's speech engine failed. Hide the button for good and say nothing.
-  function micGone() {
-    var m = Store.meta();
-    Store.saveMeta({ lastExport: m.lastExport, micOff: true });
-    setMicVisibility();
-  }
-
-  function stopListening() {
-    if (!listening) return;
-    var l = listening;
-    listening = null;
-    try { l.rec.onresult = null; l.rec.onerror = null; l.rec.abort(); } catch (e) { /* already stopped */ }
-    l.btn.classList.remove('on');
-    l.btn.setAttribute('aria-pressed', 'false');
-  }
-
-  function dictateInto(field, btn, onText) {
-    if (listening) {
-      var same = listening.btn === btn;
-      var prev = listening;
-      // Tapping the lit button ends listening and keeps what was heard.
-      try { prev.rec.stop(); } catch (e) { /* already stopped */ }
-      if (same) return;
-      stopListening();
-    }
-    var SR = speechClass();
-    if (!SR) { micGone(); return; }
-    var rec;
-    try {
-      rec = new SR();
-      rec.lang = 'en-US';
-      rec.continuous = false;
-      rec.interimResults = false;
-      rec.maxAlternatives = 1;
-    } catch (e) {
-      micGone();
-      return;
-    }
-    rec.onresult = function (e) {
-      var said = '';
-      for (var i = e.resultIndex; i < e.results.length; i++) {
-        if (e.results[i].isFinal) said += e.results[i][0].transcript;
-      }
-      said = said.trim();
-      if (!said) return;
-      var have = field.value.replace(/\s+$/, '');
-      field.value = have ? have + ' ' + said : said;
-      onText();
-    };
-    rec.onerror = function (e) {
-      var code = e && e.error;
-      if (code === 'no-speech' || code === 'aborted') return;
-      if (listening && listening.rec === rec) listening = null;
-      btn.classList.remove('on');
-      btn.setAttribute('aria-pressed', 'false');
-      // Transient errors (like offline/network) should not permanently hide the mic.
-      if (code === 'not-allowed' || code === 'service-not-allowed' || code === 'audio-capture') micGone();
-    };
-    rec.onend = function () {
-      btn.classList.remove('on');
-      btn.setAttribute('aria-pressed', 'false');
-      if (listening && listening.rec === rec) listening = null;
-    };
-    try {
-      rec.start();
-      listening = { rec: rec, btn: btn };
-      btn.classList.add('on');
-      btn.setAttribute('aria-pressed', 'true');
-    } catch (e) {
-      micGone();
-    }
   }
 
   /* ====================================================================
@@ -2373,19 +2327,7 @@
       el('section', { class: 'rule' }, [
         el('h2', { text: 'App' }),
         el('p', { text: 'Works offline. With signal, this fetches the newest version of the app. Your data is not touched.' }),
-        el('button', { type: 'button', class: 'btn', text: 'Check for update', onclick: doUpdate }),
-        Store.meta().micOff ? el('button', {
-          type: 'button',
-          class: 'btn',
-          text: 'Re-enable dictation mic',
-          onclick: function (e) {
-            var m = Store.meta();
-            Store.saveMeta({ lastExport: m.lastExport, micOff: false });
-            setMicVisibility();
-            e.currentTarget.remove();
-            say('Dictation mic re-enabled.');
-          }
-        }) : null
+        el('button', { type: 'button', class: 'btn', text: 'Check for update', onclick: doUpdate })
       ]),
       el('section', { class: 'rule' }, [
         el('h2', { text: 'Reset' }),
