@@ -767,6 +767,9 @@ button, a, input, label, select { touch-action: manipulation; }
   gap: 6px;
   align-items: center;
 }
+.set-entry.bw {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
 .set-entry-lbl {
   font-size: 12px;
   font-weight: 900;
@@ -916,6 +919,134 @@ button.set-pill.editing {
 .panel p { font-size: 16px; }
 .panel .k { margin-right: 8px; }
 .panel p.small { font-size: 14px; }
+
+.swap-active-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--red-soft);
+  border: 1px solid rgba(255, 41, 67, 0.35);
+}
+.swap-active-lbl {
+  font-size: 13px;
+  font-weight: 700;
+  color: #FFFFFF;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.swap-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.swap-opt {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.swap-opt:active { background: rgba(255, 255, 255, 0.1); }
+.swap-opt.on {
+  border-color: var(--red);
+  background: var(--red-soft);
+}
+.swap-opt-name {
+  font-size: 15px;
+  font-weight: 700;
+  color: #FFFFFF;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.swap-opt-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+}
+.swap-tag {
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+.swap-tag.bw {
+  background: rgba(52, 211, 153, 0.15);
+  color: #6EE7B7;
+}
+.swap-create {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: rgba(255, 255, 255, 0.03);
+}
+.muscle-pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.muscle-pill-btn {
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--field);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.muscle-pill-btn.on {
+  background: var(--red);
+  border-color: var(--red);
+  color: #FFFFFF;
+}
+.bw-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+  cursor: pointer;
+}
+.bw-toggle input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--red);
+}
+.swap-create-btns {
+  display: flex;
+  gap: 8px;
+}
+.swap-create-btns .btn {
+  flex: 1 1 0;
+  min-height: 44px;
+  padding: 10px 12px;
+  font-size: 15px;
+}
 
 .fix-rows { display: flex; flex-direction: column; gap: 8px; }
 .fix-row { display: flex; align-items: center; gap: 6px; }

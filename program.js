@@ -36,6 +36,8 @@ window.PROGRAM = {
         {
           id: "la-band-jumps",
           name: "Band jumps",
+          muscle: "Quads",
+          bodyweight: true,
           optional: "Optional primer",
           machine: "",
           sets: 3, repsLow: 5, repsHigh: 5
@@ -43,6 +45,7 @@ window.PROGRAM = {
         {
           id: "la-pendulum-squat",
           name: "Pendulum squat",
+          muscle: "Quads",
           machine: "Hammer Strength Plate Loaded Pendulum Squat",
           sets: 5, repsLow: 6, repsHigh: 8,
           why: "Deepest, most stable quad lift available",
@@ -51,6 +54,7 @@ window.PROGRAM = {
         {
           id: "la-standing-calf-raise",
           name: "Standing calf raise",
+          muscle: "Calves",
           machine: "Hammer Strength Select Standing Calf",
           sets: 4, repsLow: 8, repsHigh: 10,
           why: "Straight-knee calf work grows the calf more than seated",
@@ -58,23 +62,26 @@ window.PROGRAM = {
         },
         {
           id: "la-seated-hamstring-curl",
-          name: "Seated hamstring curl",
+          name: "Seated hamstring curl (per leg)",
+          muscle: "Hamstrings",
           machine: "Select or Insignia Seated Leg Curl",
           sets: 4, repsLow: 8, repsHigh: 10,
           why: "Seated beats lying because the hamstrings are stretched at the hip",
-          cues: "Stay pinned to the seat, control the way back up"
+          cues: "One leg at a time, stay pinned to the seat, control the way back up"
         },
         {
           id: "la-leg-extension",
-          name: "Leg extension",
+          name: "Leg extension (per leg)",
+          muscle: "Quads",
           machine: "Select or Insignia Leg Extension",
           sets: 3, repsLow: 10, repsHigh: 12,
           why: "Squats barely train the rectus femoris and this does",
-          cues: "Recline the seat back if adjustable, squeeze at the top"
+          cues: "One leg at a time, recline the seat back if adjustable, squeeze at the top"
         },
         {
           id: "la-glute-drive",
           name: "Glute Drive",
+          muscle: "Glutes",
           machine: "Hammer Strength Plate-Loaded Glute Drive",
           sets: 3, repsLow: 8, repsHigh: 10,
           why: "Direct glute work that is more efficient than single-leg kickbacks",
@@ -94,6 +101,7 @@ window.PROGRAM = {
         {
           id: "ua-seated-chest-press",
           name: "Seated chest press",
+          muscle: "Chest",
           machine: "Seated chest press machine (Select Chest Press, Iso Lateral Horizontal Bench Press, or Insignia Chest Press Dual Axis)",
           sets: 5, repsLow: 6, repsHigh: 8,
           why: "Heaviest stable press for the main body of the chest",
@@ -102,6 +110,7 @@ window.PROGRAM = {
         {
           id: "ua-row-elbows-tucked",
           name: "Chest-supported row, elbows tucked",
+          muscle: "Back",
           machine: "Hammer Strength Iso Lateral Low Row",
           sets: 4, repsLow: 8, repsHigh: 10,
           why: "Lats and mid-back with no lower back load",
@@ -110,6 +119,7 @@ window.PROGRAM = {
         {
           id: "ua-pec-fly",
           name: "Pec fly",
+          muscle: "Chest",
           machine: "Select Pectoral Fly or Plate Loaded Super Fly",
           sets: 3, repsLow: 10, repsHigh: 12,
           why: "Loads the chest at full stretch without triceps limiting it",
@@ -118,6 +128,7 @@ window.PROGRAM = {
         {
           id: "ua-preacher-curl",
           name: "Preacher curl",
+          muscle: "Biceps",
           machine: "Hammer Strength Plate Loaded Seated Biceps",
           sets: 4, repsLow: 8, repsHigh: 10,
           why: "Hardest at the bottom where the biceps is lengthened",
@@ -126,6 +137,7 @@ window.PROGRAM = {
         {
           id: "ua-seated-dip",
           name: "Seated dip",
+          muscle: "Triceps",
           machine: "Hammer Strength Plate Loaded Seated Dip",
           sets: 3, repsLow: 8, repsHigh: 10,
           why: "Triceps plus extra lower-chest volume",
@@ -134,6 +146,7 @@ window.PROGRAM = {
         {
           id: "ua-lateral-raise",
           name: "Lateral raise",
+          muscle: "Side Delts",
           machine: "Hammer Strength Select Lateral Raise",
           sets: 3, repsLow: 12, repsHigh: 15,
           why: "Side delts get almost nothing from presses and rows",
@@ -153,6 +166,7 @@ window.PROGRAM = {
         {
           id: "lb-hack-squat",
           name: "Hack squat",
+          muscle: "Quads",
           machine: "Hammer Strength Plate Loaded Hack Squat",
           sets: 4, repsLow: 10, repsHigh: 12,
           why: "Second deep quad lift with a different path than the pendulum",
@@ -161,6 +175,7 @@ window.PROGRAM = {
         {
           id: "lb-single-leg-squat",
           name: "Single-leg squat (per leg)",
+          muscle: "Quads",
           machine: "Single-leg squat machine (footrest and plate loader)",
           sets: 3, repsLow: 10, repsHigh: 12,
           why: "Deep hip bend loads the glutes stretched and evens out the legs",
@@ -169,6 +184,7 @@ window.PROGRAM = {
         {
           id: "lb-straight-leg-calf-press",
           name: "Straight-leg calf press",
+          muscle: "Calves",
           machine: "Life Fitness Insignia Calf Extension",
           sets: 4, repsLow: 12, repsHigh: 15,
           why: "Second straight-knee calf session because calves are a priority",
@@ -176,23 +192,26 @@ window.PROGRAM = {
         },
         {
           id: "lb-seated-hamstring-curl",
-          name: "Seated hamstring curl",
+          name: "Seated hamstring curl (per leg)",
+          muscle: "Hamstrings",
           machine: "Select or Insignia Seated Leg Curl",
           sets: 3, repsLow: 12, repsHigh: 15,
           why: "Hamstring volume without hinging, since RDLs are out",
-          cues: "Stay pinned to the seat, control the way back up"
+          cues: "One leg at a time, stay pinned to the seat, control the way back up"
         },
         {
           id: "lb-leg-extension",
-          name: "Leg extension",
+          name: "Leg extension (per leg)",
+          muscle: "Quads",
           machine: "Select or Insignia Leg Extension",
           sets: 3, repsLow: 12, repsHigh: 15,
           why: "Rectus femoris work that squats do not provide",
-          cues: "Recline the seat back if adjustable, squeeze at the top"
+          cues: "One leg at a time, recline the seat back if adjustable, squeeze at the top"
         },
         {
           id: "lb-glute-kickback",
           name: "Glute kickback (per leg)",
+          muscle: "Glutes",
           machine: "Life Fitness Insignia Glute",
           sets: 3, repsLow: 10, repsHigh: 12,
           why: "Second direct glute session",
@@ -212,6 +231,8 @@ window.PROGRAM = {
         {
           id: "ub-incline-smith-press",
           name: "Incline Smith press",
+          muscle: "Chest",
+          aliases: ["Incline Smith Machine Press"],
           machine: "Smith Machine with bench at about 30 degrees",
           sets: 5, repsLow: 10, repsHigh: 12,
           why: "Upper chest, which flat pressing undertrains",
@@ -220,6 +241,7 @@ window.PROGRAM = {
         {
           id: "ub-lat-pulldown",
           name: "Lat pulldown",
+          muscle: "Back",
           machine: "Hammer Strength Iso Lateral Front Lat Pulldown",
           sets: 4, repsLow: 10, repsHigh: 12,
           why: "The one vertical pull, for lat width",
@@ -228,6 +250,7 @@ window.PROGRAM = {
         {
           id: "ub-decline-press",
           name: "Decline press",
+          muscle: "Chest",
           machine: "Hammer Strength Iso Lateral Decline Chest Press",
           sets: 3, repsLow: 10, repsHigh: 12,
           why: "Second chest angle for the day at a lower shoulder cost",
@@ -236,6 +259,7 @@ window.PROGRAM = {
         {
           id: "ub-row-elbows-flared",
           name: "Chest-supported row, elbows flared",
+          muscle: "Back",
           machine: "Hammer Strength Iso Lateral Row",
           sets: 3, repsLow: 10, repsHigh: 12,
           why: "Upper back, rear delts, and traps in one lift",
@@ -244,6 +268,7 @@ window.PROGRAM = {
         {
           id: "ub-overhead-triceps-extension",
           name: "Overhead cable triceps extension",
+          muscle: "Triceps",
           machine: "Dual Adjustable Pulley with rope",
           sets: 4, repsLow: 12, repsHigh: 15,
           why: "The long head of the triceps grows best when stretched overhead",
@@ -252,6 +277,7 @@ window.PROGRAM = {
         {
           id: "ub-behind-body-cable-curl",
           name: "Behind-the-body cable curl",
+          muscle: "Biceps",
           machine: "Dual Adjustable Pulley, single handle, lowest setting",
           sets: 3, repsLow: 12, repsHigh: 15,
           why: "Stretches the biceps at the shoulder, which the preacher curl cannot",
@@ -260,12 +286,22 @@ window.PROGRAM = {
         {
           id: "ub-farmer-carries",
           name: "Farmer carries",
+          muscle: "Back",
           optional: "Optional finisher",
           machine: "",
           target: "3 rounds"
         }
       ]
     }
+  ],
+
+  /* Additional categorized lifts/machines available when swapping. */
+  library: [
+    { id: "lib-tricep-press", name: "Tricep Press", muscle: "Triceps" },
+    { id: "lib-super-squat-press-one-leg", name: "Super Squat Press (One Leg)", muscle: "Glutes" },
+    { id: "lib-incline-dumbbell-press", name: "Incline Dumbbell Press", muscle: "Chest" },
+    { id: "lib-incline-bench-dumbbell-curl", name: "Incline Bench Dumbbell Curl", muscle: "Biceps" },
+    { id: "lib-row-machine", name: "Row Machine", muscle: "Back" }
   ],
 
   /* Shown on the "How to run it" screen, in this order. */

@@ -94,8 +94,23 @@
       done: !!it.done,
       text: text,
       swap: str(it.swap),
+      swapId: str(it.swapId),
       nums: text.trim() ? cleanNums(it.nums) : null,
       manual: !!it.manual
+    };
+  }
+
+  function cleanCustomLift(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    var id = str(raw.id).trim();
+    var name = str(raw.name).trim();
+    if (!id || !name) return null;
+    return {
+      id: id,
+      name: name,
+      muscle: str(raw.muscle).trim(),
+      bodyweight: !!raw.bodyweight,
+      machine: str(raw.machine).trim()
     };
   }
 
@@ -121,13 +136,14 @@
       done: !!it.done,
       text: text,
       swap: str(it.swap),
+      swapId: str(it.swapId),
       nums: text.trim() ? cleanNums(it.nums) : null,
       manual: !!it.manual,
       autoKey: str(it.autoKey),
       autoDone: !!it.autoDone,
       targetSets: ts
     };
-    if (!out.done && !out.text.trim() && !out.swap.trim() && !out.targetSets) return null;
+    if (!out.done && !out.text.trim() && !out.swap.trim() && !out.swapId.trim() && !out.targetSets) return null;
     return out;
   }
 
@@ -144,9 +160,9 @@
     return { workoutId: a.workoutId, date: isYmd(a.date) ? a.date : '', items: items };
   }
 
-  // Builds a clean { nextId, sessions } and reports how many entries were unreadable.
+  // Builds a clean { nextId, sessions, customLifts } and reports how many entries were unreadable.
   function cleanDb(d) {
-    var out = { nextId: 1, sessions: [] };
+    var out = { nextId: 1, sessions: [], customLifts: [] };
     var skipped = 0;
     var list = d && Array.isArray(d.sessions) ? d.sessions : [];
     var used = {};
@@ -169,6 +185,15 @@
     if (next < 1) next = 1;
     needId.forEach(function (s) { s.id = next++; });
     out.nextId = next;
+
+    var seenL = {};
+    var cl = d && Array.isArray(d.customLifts) ? d.customLifts : [];
+    cl.forEach(function (raw) {
+      var l = cleanCustomLift(raw);
+      if (!l || seenL[l.id]) return;
+      seenL[l.id] = true;
+      out.customLifts.push(l);
+    });
     return { db: out, skipped: skipped };
   }
 
@@ -244,6 +269,38 @@
       return s;
     },
 
+    customLifts: function () { return loadDb().customLifts; },
+
+    addCustomLift: function (spec) {
+      var name = str(spec && spec.name).trim();
+      if (!name) return null;
+      var d = loadDb();
+      var lower = name.toLowerCase();
+      for (var i = 0; i < d.customLifts.length; i++) {
+        if (d.customLifts[i].name.toLowerCase() === lower) {
+          if (spec.muscle) d.customLifts[i].muscle = str(spec.muscle).trim();
+          if (spec.bodyweight != null) d.customLifts[i].bodyweight = !!spec.bodyweight;
+          saveDb();
+          return d.customLifts[i];
+        }
+      }
+      var slug = lower.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'lift';
+      var id = 'custom-' + slug;
+      var n = 2;
+      while (d.customLifts.some(function (l) { return l.id === id; })) { id = 'custom-' + slug + '-' + (n++); }
+      var entry = cleanCustomLift({
+        id: id,
+        name: name,
+        muscle: spec.muscle || '',
+        bodyweight: !!spec.bodyweight,
+        machine: spec.machine || ''
+      });
+      if (!entry) return null;
+      d.customLifts.push(entry);
+      saveDb();
+      return entry;
+    },
+
     deleteSession: function (id) {
       var d = loadDb();
       d.sessions = d.sessions.filter(function (s) { return s.id !== id; });
@@ -277,6 +334,7 @@
         exportedOn: isYmd(todayYmd) ? todayYmd : '',
         nextId: d.nextId,
         sessions: d.sessions,
+        customLifts: d.customLifts,
         active: cleanActive(loadActive())
       };
     },
@@ -290,6 +348,7 @@
       return {
         ok: true,
         sessions: res.db.sessions.length,
+        customLifts: res.db.customLifts.length,
         skipped: res.skipped,
         exportedOn: isYmd(obj.exportedOn) ? obj.exportedOn : '',
         hasActive: !!cleanActive(obj.active)
@@ -308,7 +367,7 @@
     },
 
     reset: function () {
-      db = { nextId: 1, sessions: [] };
+      db = { nextId: 1, sessions: [], customLifts: [] };
       active = null;
       meta = { lastExport: '', micOff: false };
       rawDel(KEY.sessions);

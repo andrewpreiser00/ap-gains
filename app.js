@@ -19,6 +19,8 @@
   var START_WEEK = '2026-11-30';    // first training week tracked by the app
   var WORKOUTS = [];                // cleaned copy of the program
   var LIFTS = {};                   // lift id -> lift
+  var LIBRARY = [];                 // built-in categorized swap lifts/machines
+  var MUSCLE_GROUPS = ['Chest', 'Back', 'Side Delts', 'Biceps', 'Triceps', 'Quads', 'Hamstrings', 'Glutes', 'Calves'];
   var notice = '';                  // one line shown once at the top of Home
   var restoreScroll = false;        // true only while starting up
   var keptScroll = false;
@@ -262,6 +264,9 @@
           id: id,
           workoutId: wid,
           name: String(l.name),
+          muscle: l.muscle ? String(l.muscle) : '',
+          bodyweight: !!l.bodyweight,
+          aliases: Array.isArray(l.aliases) ? l.aliases.map(String) : [],
           machine: l.machine ? String(l.machine) : '',
           sets: sets,
           repsLow: lo,
@@ -283,7 +288,129 @@
         lifts: lifts
       });
     });
+    if (Array.isArray(PROGRAM.library)) {
+      var seenLib = {};
+      PROGRAM.library.forEach(function (l) {
+        if (!l || !l.id || !l.name || seenLib[l.id] || LIFTS[l.id]) return;
+        seenLib[l.id] = true;
+        LIBRARY.push({
+          id: String(l.id),
+          name: String(l.name),
+          muscle: l.muscle ? String(l.muscle) : '',
+          bodyweight: !!l.bodyweight,
+          machine: l.machine ? String(l.machine) : '',
+          aliases: Array.isArray(l.aliases) ? l.aliases.map(String) : []
+        });
+      });
+    }
     return WORKOUTS.length > 0;
+  }
+
+  function catalogLifts() {
+    var out = [], seen = {};
+    WORKOUTS.forEach(function (w) {
+      w.lifts.forEach(function (l) {
+        if (seen[l.id]) return;
+        seen[l.id] = true;
+        out.push({
+          id: l.id,
+          name: l.name,
+          muscle: l.muscle || muscleOf(l.id, l.name),
+          bodyweight: !!l.bodyweight,
+          machine: l.machine || '',
+          aliases: l.aliases || [],
+          source: 'program'
+        });
+      });
+    });
+    LIBRARY.forEach(function (l) {
+      if (seen[l.id]) return;
+      seen[l.id] = true;
+      out.push({
+        id: l.id,
+        name: l.name,
+        muscle: l.muscle || muscleOf(l.id, l.name),
+        bodyweight: !!l.bodyweight,
+        machine: l.machine || '',
+        aliases: l.aliases || [],
+        source: 'library'
+      });
+    });
+    (Store.customLifts ? Store.customLifts() : []).forEach(function (l) {
+      if (!l || !l.id || seen[l.id]) return;
+      seen[l.id] = true;
+      out.push({
+        id: l.id,
+        name: l.name,
+        muscle: l.muscle || muscleOf(l.id, l.name),
+        bodyweight: !!l.bodyweight,
+        machine: l.machine || '',
+        aliases: [],
+        source: 'custom'
+      });
+    });
+    return out;
+  }
+
+  function findCatalogLift(idOrName) {
+    if (!idOrName) return null;
+    var key = String(idOrName).trim();
+    if (!key) return null;
+    var all = catalogLifts();
+    for (var i = 0; i < all.length; i++) if (all[i].id === key) return all[i];
+    var low = key.toLowerCase();
+    for (var j = 0; j < all.length; j++) {
+      var l = all[j];
+      if (l.name.toLowerCase() === low) return l;
+      for (var k = 0; k < l.aliases.length; k++) {
+        if (String(l.aliases[k]).toLowerCase() === low) return l;
+      }
+    }
+    return null;
+  }
+
+  function resolveSwap(item) {
+    if (!item) return null;
+    var sid = item.swapId ? String(item.swapId).trim() : '';
+    var sname = item.swap ? String(item.swap).trim() : '';
+    if (!sid && !sname) return null;
+    return (sid && findCatalogLift(sid)) || (sname && findCatalogLift(sname)) || null;
+  }
+
+  function effectiveLiftId(item) {
+    if (!item) return '';
+    var sname = item.swap ? String(item.swap).trim() : '';
+    var sid = item.swapId ? String(item.swapId).trim() : '';
+    if (sid || sname) {
+      var sw = resolveSwap(item);
+      if (sw) return sw.id;
+      return 'swap-text:' + (sname || sid).toLowerCase();
+    }
+    return item.liftId;
+  }
+
+  function effectiveLiftName(item) {
+    if (!item) return '';
+    var sw = resolveSwap(item);
+    if (sw) return sw.name;
+    if (item.swap && String(item.swap).trim()) return String(item.swap).trim();
+    return (LIFTS[item.liftId] && LIFTS[item.liftId].name) || item.name;
+  }
+
+  function effectiveMuscle(item) {
+    if (!item) return '';
+    var sw = resolveSwap(item);
+    if (sw) return sw.muscle || muscleOf(sw.id, sw.name);
+    if (item.swap && String(item.swap).trim()) return muscleOf('', item.swap) || muscleOf(item.liftId, item.name);
+    return muscleOf(item.liftId, item.name);
+  }
+
+  function isItemBodyweight(item) {
+    if (!item) return false;
+    var sw = resolveSwap(item);
+    if (sw) return !!sw.bodyweight;
+    var base = LIFTS[item.liftId];
+    return !!(base && base.bodyweight);
   }
 
   function workoutById(id) {
@@ -300,40 +427,64 @@
      Looking things up in the history
      ==================================================================== */
 
-  function findItem(session, liftId) {
-    for (var i = 0; i < session.items.length; i++) if (session.items[i].liftId === liftId) return session.items[i];
-    return null;
-  }
-
   function hasText(item) { return !!(item && item.text && item.text.trim()); }
 
-  // Most recent written update for a lift, looking only at sessions before index `before`.
-  function lastUpdate(liftId, before) {
+  // Most recent written update where the effective lift matches targetId, before `before`.
+  function lastUpdate(targetId, before) {
     var list = Store.sessions();
     for (var i = (before == null ? list.length : before) - 1; i >= 0; i--) {
-      var it = findItem(list[i], liftId);
-      if (hasText(it)) return { session: list[i], item: it, index: i };
+      var items = list[i].items;
+      for (var j = 0; j < items.length; j++) {
+        if (hasText(items[j]) && effectiveLiftId(items[j]) === targetId) {
+          return { session: list[i], item: items[j], index: i };
+        }
+      }
     }
     return null;
   }
 
-  // Most recent update with readable numbers, before index `before`.
-  function lastNumbers(liftId, before) {
+  // Most recent update with readable numbers matching effectiveLiftId, before `before`.
+  function lastNumbers(targetId, before) {
     var list = Store.sessions();
     for (var i = (before == null ? list.length : before) - 1; i >= 0; i--) {
-      var it = findItem(list[i], liftId);
-      if (hasText(it) && it.nums) return { session: list[i], item: it, index: i };
+      var items = list[i].items;
+      for (var j = 0; j < items.length; j++) {
+        if (hasText(items[j]) && items[j].nums && effectiveLiftId(items[j]) === targetId) {
+          return { session: list[i], item: items[j], index: i };
+        }
+      }
     }
     return null;
   }
 
-  // Every written update for a lift, newest first.
-  function updatesFor(liftId) {
+  // Every written update for targetId (both direct/swapped-into entries AND swapped-away slot entries), newest first.
+  function updatesFor(targetId) {
     var list = Store.sessions();
     var out = [];
     for (var i = list.length - 1; i >= 0; i--) {
-      var it = findItem(list[i], liftId);
-      if (hasText(it)) out.push({ session: list[i], item: it, index: i });
+      var items = list[i].items;
+      for (var j = 0; j < items.length; j++) {
+        var it = items[j];
+        if (!hasText(it)) continue;
+        var effId = effectiveLiftId(it);
+        if (effId === targetId) {
+          out.push({
+            session: list[i],
+            item: it,
+            index: i,
+            swappedAway: false,
+            viaSlot: it.liftId !== targetId ? ((LIFTS[it.liftId] && LIFTS[it.liftId].name) || it.name) : ''
+          });
+        } else if (it.liftId === targetId) {
+          out.push({
+            session: list[i],
+            item: it,
+            index: i,
+            swappedAway: true,
+            viaSlot: ''
+          });
+        }
+      }
     }
     return out;
   }
@@ -761,7 +912,7 @@
      ==================================================================== */
 
   function blankItem() {
-    return { done: false, text: '', swap: '', nums: null, manual: false, autoKey: '', autoDone: false, targetSets: 0 };
+    return { done: false, text: '', swap: '', swapId: '', nums: null, manual: false, autoKey: '', autoDone: false, targetSets: 0 };
   }
 
   function readUi() {
@@ -788,6 +939,7 @@
           done: !!it.done,
           text: text,
           swap: (it.swap || '').trim(),
+          swapId: (it.swapId || '').trim(),
           nums: text ? (it.nums || null) : null,
           manual: !!(text && it.manual)
         };
@@ -824,7 +976,7 @@
       if (!a || a.workoutId !== w.id) a = { workoutId: w.id, date: today(), items: {} };
       var it = a.items[liftId] || (a.items[liftId] = blankItem());
       change(it);
-      if (!it.done && !(it.text && it.text.trim()) && !(it.swap && it.swap.trim()) && !it.targetSets) delete a.items[liftId];
+      if (!it.done && !(it.text && it.text.trim()) && !(it.swap && it.swap.trim()) && !(it.swapId && it.swapId.trim()) && !it.targetSets) delete a.items[liftId];
       Store.saveActive(Object.keys(a.items).length ? a : null);
       discardBtn.hidden = !Store.active();
       saveWarn.hidden = Store.ok();
@@ -834,7 +986,6 @@
     /* ---------- one row per lift ---------- */
 
     function liftRow(lift) {
-      var last = lastUpdate(lift.id);
       var hint = readerHint(lift);
       var start = getItem(lift.id) || blankItem();
       var uid = lift.id.replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -859,17 +1010,10 @@
       ]);
       li.appendChild(head);
 
-      if (last) {
-        var lastPills = last.item.nums ? setPills(last.item.nums, false) : null;
-        li.appendChild(el('div', { class: 'last' }, [
-          el('span', { class: 'k', text: 'Last time, ' + fmtDate(last.session.date) }),
-          lastPills || el('span', { class: 'last-text', text: last.item.text }),
-          last.item.swap ? el('span', { class: 'last-swap', text: 'Used: ' + last.item.swap }) : null
-        ]));
-      }
-
-      var tip = progression(lift, last);
-      if (tip) li.appendChild(el('p', { class: 'hint', text: tip }));
+      var lastHost = el('div', { class: 'last-host', hidden: true });
+      var tipEl = el('p', { class: 'hint', hidden: true });
+      li.appendChild(lastHost);
+      li.appendChild(tipEl);
 
       var defaultSets = lift.sets || 3;
       var editingIdx = -1;
@@ -881,6 +1025,15 @@
 
       function targetSetsOf(cur) {
         return cur && cur.targetSets > 0 ? cur.targetSets : defaultSets;
+      }
+
+      function currentSwapLift(cur) {
+        return cur ? resolveSwap(cur) : null;
+      }
+
+      function currentIsBodyweight(cur) {
+        var sw = currentSwapLift(cur);
+        return !!(sw ? sw.bodyweight : lift.bodyweight);
       }
 
       var setsStatus = el('span', { class: 'sets-status' });
@@ -902,7 +1055,7 @@
         id: 'r-' + uid,
         class: 'set-in set-in-r',
         placeholder: 'Reps',
-        enterkeyhint: 'next',
+        enterkeyhint: lift.bodyweight ? 'done' : 'next',
         autocomplete: 'off',
         'aria-label': 'Reps'
       });
@@ -926,8 +1079,9 @@
         el('div', { class: 'set-edit-btns' }, [delSetBtn, cancelEditBtn])
       ]);
 
+      var entryRow = el('div', { class: 'set-entry' + (lift.bodyweight ? ' bw' : '') }, [entryLbl, rIn, wIn, goBtn]);
       var entryBox = el('div', { class: 'sets-entry-wrap' }, [
-        el('div', { class: 'set-entry' }, [entryLbl, rIn, wIn, goBtn]),
+        entryRow,
         editBar
       ]);
       var doneNote = el('p', { class: 'sets-done-note', hidden: true, text: 'Tap any set above to edit, or + to add a set.' });
@@ -939,25 +1093,69 @@
         doneNote
       ]));
 
-      var swapBtn = el('button', { type: 'button', class: 'chip', text: 'Swap machine', 'aria-expanded': 'false' });
+      var swapBtn = el('button', { type: 'button', class: 'chip', text: 'Swap lift', 'aria-expanded': 'false' });
       var whyBtn = (lift.why || lift.cues)
         ? el('button', { type: 'button', class: 'chip', text: 'Why and how', 'aria-expanded': 'false' })
         : null;
       li.appendChild(el('div', { class: 'chips' }, [swapBtn, whyBtn]));
 
-      var swapIn = el('input', {
+      var swapActiveBar = el('div', { class: 'swap-active-bar', hidden: true });
+      var swapSearch = el('input', {
         type: 'text',
         id: 's-' + uid,
         class: 'swap-input',
-        placeholder: 'Machine name',
+        placeholder: 'Search lifts or type a new name...',
+        autocomplete: 'off',
+        enterkeyhint: 'search',
+        'aria-label': 'Search lifts to swap'
+      });
+      var swapList = el('div', { class: 'swap-list' });
+      var showCreateBtn = el('button', { type: 'button', class: 'chip', text: '+ Add new lift' });
+
+      var createName = el('input', {
+        type: 'text',
+        class: 'swap-input',
+        placeholder: 'Lift or machine name',
         autocomplete: 'off',
         enterkeyhint: 'done'
       });
-      swapIn.value = start.swap || '';
-      var swapBox = el('div', { class: 'panel', hidden: true }, [
-        el('label', { class: 'k', for: 's-' + uid, text: 'Using today instead' }),
-        swapIn,
-        el('p', { class: 'small', text: 'Your update still files under ' + lift.name + '. Clear the box to undo.' })
+      var chosenMuscle = muscleOf(lift.id, lift.name) || MUSCLE_GROUPS[0];
+      var muscleButtons = [];
+      var musclePick = el('div', { class: 'muscle-pick' }, MUSCLE_GROUPS.map(function (m) {
+        var b = el('button', {
+          type: 'button',
+          class: 'muscle-pill-btn' + (m === chosenMuscle ? ' on' : ''),
+          text: m,
+          onclick: function () {
+            chosenMuscle = m;
+            muscleButtons.forEach(function (btn, idx) {
+              btn.classList.toggle('on', MUSCLE_GROUPS[idx] === chosenMuscle);
+            });
+          }
+        });
+        muscleButtons.push(b);
+        return b;
+      }));
+      var createBwChk = el('input', { type: 'checkbox' });
+      var createBox = el('div', { class: 'swap-create', hidden: true }, [
+        el('label', { class: 'k', text: 'New lift name' }),
+        createName,
+        el('label', { class: 'k', text: 'Muscle group' }),
+        musclePick,
+        el('label', { class: 'bw-toggle' }, [createBwChk, el('span', { text: 'Bodyweight (reps only, no weight)' })]),
+        el('div', { class: 'swap-create-btns' }, [
+          el('button', { type: 'button', class: 'btn primary', text: 'Save & use', onclick: saveCustomSwap }),
+          el('button', { type: 'button', class: 'btn', text: 'Cancel', onclick: function () { createBox.hidden = true; showCreateBtn.hidden = false; } })
+        ])
+      ]);
+
+      var swapBox = el('div', { class: 'panel swap-panel', hidden: true }, [
+        swapActiveBar,
+        el('label', { class: 'k', for: 's-' + uid, text: 'Swap lift or machine' }),
+        swapSearch,
+        swapList,
+        showCreateBtn,
+        createBox
       ]);
       li.appendChild(swapBox);
 
@@ -977,14 +1175,149 @@
         if (swap) {
           machineP.textContent = 'Today: ' + swap;
           machineP.classList.add('swapped');
-          insteadP.textContent = lift.machine ? 'Instead of ' + lift.machine : '';
-          insteadP.hidden = !lift.machine;
+          insteadP.textContent = lift.machine ? 'Instead of ' + lift.machine : 'Instead of ' + lift.name;
+          insteadP.hidden = false;
         } else {
           machineP.textContent = lift.machine;
           machineP.classList.remove('swapped');
           insteadP.hidden = true;
         }
         machineP.hidden = !machineP.textContent;
+      }
+
+      function drawLast(cur) {
+        var sw = currentSwapLift(cur);
+        var swapName = cur && cur.swap ? cur.swap.trim() : '';
+        var targetId = cur ? effectiveLiftId({ liftId: lift.id, swap: swapName, swapId: cur.swapId }) : lift.id;
+        var last = targetId ? lastUpdate(targetId) : null;
+        lastHost.textContent = '';
+        if (last) {
+          var lastPills = last.item.nums ? setPills(last.item.nums, false) : null;
+          var label = (sw || swapName)
+            ? 'Last time on ' + (sw ? sw.name : swapName) + ', ' + fmtDate(last.session.date)
+            : 'Last time, ' + fmtDate(last.session.date);
+          lastHost.appendChild(el('div', { class: 'last' }, [
+            el('span', { class: 'k', text: label }),
+            lastPills || el('span', { class: 'last-text', text: last.item.text }),
+            !(sw || swapName) && last.item.swap ? el('span', { class: 'last-swap', text: 'Used: ' + last.item.swap }) : null
+          ]));
+          lastHost.hidden = false;
+        } else {
+          lastHost.hidden = true;
+        }
+        var tip = progression(lift, last);
+        if (tip) {
+          tipEl.textContent = tip;
+          tipEl.hidden = false;
+        } else {
+          tipEl.textContent = '';
+          tipEl.hidden = true;
+        }
+      }
+
+      function chooseSwap(chosen) {
+        touch(lift.id, function (it) {
+          it.swapId = chosen ? chosen.id : '';
+          it.swap = chosen ? chosen.name : '';
+        });
+        swapSearch.value = '';
+        createBox.hidden = true;
+        showCreateBtn.hidden = false;
+        swapBox.hidden = true;
+        swapBtn.setAttribute('aria-expanded', 'false');
+        refresh();
+      }
+
+      function openCreator(prefill) {
+        var q = String(prefill || '').trim();
+        createName.value = q;
+        var guessed = (q && muscleOf('', q)) || muscleOf(lift.id, lift.name) || MUSCLE_GROUPS[0];
+        chosenMuscle = MUSCLE_GROUPS.indexOf(guessed) >= 0 ? guessed : MUSCLE_GROUPS[0];
+        muscleButtons.forEach(function (btn, idx) {
+          btn.classList.toggle('on', MUSCLE_GROUPS[idx] === chosenMuscle);
+        });
+        createBwChk.checked = false;
+        createBox.hidden = false;
+        showCreateBtn.hidden = true;
+        try { createName.focus(); } catch (e) { /* fine */ }
+      }
+
+      function saveCustomSwap() {
+        var name = createName.value.trim();
+        if (!name) { try { createName.focus(); } catch (e) {} return; }
+        var created = Store.addCustomLift ? Store.addCustomLift({
+          name: name,
+          muscle: chosenMuscle,
+          bodyweight: !!createBwChk.checked
+        }) : null;
+        if (!created) return;
+        chooseSwap(created);
+      }
+
+      function renderSwapPanel(cur) {
+        var activeName = cur && cur.swap ? cur.swap.trim() : '';
+        var activeId = cur ? effectiveLiftId({ liftId: lift.id, swap: activeName, swapId: cur.swapId }) : lift.id;
+        var sw = currentSwapLift(cur);
+        var activeMus = sw ? sw.muscle : (activeName ? muscleOf('', activeName) : '');
+
+        swapActiveBar.textContent = '';
+        if (activeName) {
+          add(swapActiveBar, [
+            el('span', { class: 'swap-active-lbl', text: 'Swapped: ' + activeName + (activeMus ? ' (' + activeMus + ')' : '') }),
+            el('button', { type: 'button', class: 'set-mini-btn', text: 'Use default', onclick: function () { chooseSwap(null); } })
+          ]);
+          swapActiveBar.hidden = false;
+        } else {
+          swapActiveBar.hidden = true;
+        }
+
+        var slotMuscle = muscleOf(lift.id, lift.name);
+        var q = swapSearch.value.trim().toLowerCase();
+        var items = catalogLifts().filter(function (item) {
+          if (item.id === lift.id) return false;
+          if (!q) return true;
+          var hay = (item.name + ' ' + item.muscle + ' ' + item.machine + ' ' + item.aliases.join(' ')).toLowerCase();
+          return hay.indexOf(q) >= 0;
+        });
+
+        items.sort(function (a, b) {
+          if (q) {
+            var aPre = a.name.toLowerCase().indexOf(q) === 0 ? 0 : 1;
+            var bPre = b.name.toLowerCase().indexOf(q) === 0 ? 0 : 1;
+            if (aPre !== bPre) return aPre - bPre;
+          }
+          var aSame = a.muscle === slotMuscle ? 0 : 1;
+          var bSame = b.muscle === slotMuscle ? 0 : 1;
+          if (aSame !== bSame) return aSame - bSame;
+          var rank = { library: 0, custom: 1, program: 2 };
+          var ra = rank[a.source] != null ? rank[a.source] : 3;
+          var rb = rank[b.source] != null ? rank[b.source] : 3;
+          if (ra !== rb) return ra - rb;
+          return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
+        });
+
+        swapList.textContent = '';
+        if (!items.length) {
+          swapList.appendChild(el('p', { class: 'small', text: 'No matching lifts in list.' }));
+        } else {
+          items.forEach(function (item) {
+            var isSel = activeName && (activeId === item.id || activeName.toLowerCase() === item.name.toLowerCase());
+            swapList.appendChild(el('button', {
+              type: 'button',
+              class: 'swap-opt' + (isSel ? ' on' : ''),
+              onclick: function () { chooseSwap(item); }
+            }, [
+              el('span', { class: 'swap-opt-name', text: item.name }),
+              el('span', { class: 'swap-opt-meta' }, [
+                item.bodyweight ? el('span', { class: 'swap-tag bw', text: 'BW' }) : null,
+                item.muscle ? el('span', { class: 'swap-tag', text: item.muscle }) : null
+              ])
+            ]));
+          });
+        }
+
+        var exact = q && items.some(function (it) { return it.name.toLowerCase() === q; });
+        showCreateBtn.textContent = q && !exact ? '+ Create "' + swapSearch.value.trim() + '"' : '+ Add new lift';
       }
 
       function pickSet(idx) {
@@ -1002,6 +1335,15 @@
         li.classList.toggle('done', done);
         if (chk.checked !== done) chk.checked = done;
         drawMachine(cur);
+        drawLast(cur);
+        swapBtn.textContent = cur && cur.swap && cur.swap.trim() ? 'Swapped \u00b7 Change' : 'Swap lift';
+        if (!swapBox.hidden) renderSwapPanel(cur);
+
+        var bw = currentIsBodyweight(cur);
+        entryRow.classList.toggle('bw', bw);
+        wIn.hidden = bw;
+        if (bw) wIn.value = '';
+        rIn.enterkeyhint = bw ? 'done' : 'next';
 
         var sets = setsOf(cur && cur.nums);
         var target = Math.max(targetSetsOf(cur), sets.length || 0, 1);
@@ -1025,7 +1367,7 @@
           var es = sets[editingIdx];
           entryLbl.textContent = 'Set ' + (editingIdx + 1);
           rIn.value = es && es.r != null ? String(es.r) : '';
-          wIn.value = es && es.w != null ? fmtNum(es.w) : '';
+          wIn.value = !bw && es && es.w != null ? fmtNum(es.w) : '';
           goBtn.textContent = 'Save';
           editMsg.textContent = 'Editing Set ' + (editingIdx + 1);
           editBar.hidden = false;
@@ -1066,16 +1408,17 @@
       }
 
       function commitSet(keepFocus) {
+        var cur = getItem(lift.id);
+        var bw = currentIsBodyweight(cur);
         var rv = parseInt(String(rIn.value).replace(/[^0-9]/g, ''), 10);
-        var wv = parseFloat(String(wIn.value).replace(',', '.'));
+        var wv = bw ? NaN : parseFloat(String(wIn.value).replace(',', '.'));
         if (!(isFinite(rv) && rv > 0)) {
           if (keepFocus) { try { rIn.focus(); } catch (e) { /* fine */ } }
           return false;
         }
-        var cur = getItem(lift.id);
         var sets = setsOf(cur && cur.nums).slice();
         var target = targetSetsOf(cur);
-        var newSet = { w: isFinite(wv) && wv > 0 ? wv : null, r: rv };
+        var newSet = { w: !bw && isFinite(wv) && wv > 0 ? wv : null, r: rv };
 
         if (editingIdx >= 0 && editingIdx < sets.length) {
           sets[editingIdx] = newSet;
@@ -1102,7 +1445,11 @@
       rIn.addEventListener('keydown', function (e) {
         if (e.key === 'Enter' && !e.isComposing) {
           e.preventDefault();
-          try { wIn.focus(); } catch (err) { /* fine */ }
+          if (currentIsBodyweight(getItem(lift.id))) {
+            commitSet(true);
+          } else {
+            try { wIn.focus(); } catch (err) { /* fine */ }
+          }
         }
       });
       wIn.addEventListener('keydown', function (e) {
@@ -1172,27 +1519,26 @@
         refresh();
       });
 
-      /* ----- swap machine ----- */
+      /* ----- swap lift ----- */
 
       function toggle(btn, box, focusEl) {
         var openNow = box.hidden;
         box.hidden = !openNow;
         btn.setAttribute('aria-expanded', openNow ? 'true' : 'false');
+        if (openNow && box === swapBox) {
+          createBox.hidden = true;
+          showCreateBtn.hidden = false;
+          renderSwapPanel(getItem(lift.id));
+        }
         if (openNow && focusEl) { try { focusEl.focus(); } catch (e) { /* fine */ } }
       }
-      swapBtn.addEventListener('click', function () { toggle(swapBtn, swapBox, swapIn); });
+      swapBtn.addEventListener('click', function () { toggle(swapBtn, swapBox, swapSearch); });
       if (whyBtn) whyBtn.addEventListener('click', function () { toggle(whyBtn, whyBox, null); });
 
-      function onSwap() {
-        var val = swapIn.value;
-        var cur = getItem(lift.id);
-        if ((cur ? cur.swap : '') === val) return;
-        touch(lift.id, function (it) { it.swap = val; });
-        refresh();
-      }
-      ['input', 'change', 'blur', 'compositionend'].forEach(function (ev) { swapIn.addEventListener(ev, onSwap); });
-      swapIn.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); swapIn.blur(); }
+      swapSearch.addEventListener('input', function () { renderSwapPanel(getItem(lift.id)); });
+      showCreateBtn.addEventListener('click', function () { openCreator(swapSearch.value); });
+      createName.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); saveCustomSwap(); }
       });
 
       // A checked lift is dimmed, but never while he is writing in it.
@@ -1368,6 +1714,7 @@
      ==================================================================== */
 
   var LIFT_MUSCLE = {
+    'la-band-jumps': 'Quads',
     'la-pendulum-squat': 'Quads',
     'la-standing-calf-raise': 'Calves',
     'la-seated-hamstring-curl': 'Hamstrings',
@@ -1390,21 +1737,31 @@
     'ub-decline-press': 'Chest',
     'ub-row-elbows-flared': 'Back',
     'ub-overhead-triceps-extension': 'Triceps',
-    'ub-behind-body-cable-curl': 'Biceps'
+    'ub-behind-body-cable-curl': 'Biceps',
+    'ub-farmer-carries': 'Back'
   };
 
   function muscleOf(liftId, name) {
     if (LIFT_MUSCLE[liftId]) return LIFT_MUSCLE[liftId];
+    var cat = null;
+    if (liftId && LIFTS[liftId] && LIFTS[liftId].muscle) return LIFTS[liftId].muscle;
+    if (LIBRARY.length || (Store.customLifts && Store.customLifts().length)) {
+      var list = LIBRARY.concat(Store.customLifts ? Store.customLifts() : []);
+      for (var i = 0; i < list.length; i++) {
+        if (list[i].id === liftId && list[i].muscle) { cat = list[i].muscle; break; }
+      }
+      if (cat) return cat;
+    }
     var s = String(name || liftId || '').toLowerCase();
     if (/calf/.test(s)) return 'Calves';
     if (/hamstring|leg curl/.test(s)) return 'Hamstrings';
-    if (/glute/.test(s)) return 'Glutes';
-    if (/squat|leg ext|quad/.test(s)) return 'Quads';
-    if (/chest|pec|fly|press|dip/.test(s) && !/tricep/.test(s)) return 'Chest';
-    if (/row|pulldown|lat/.test(s)) return 'Back';
-    if (/curl|bicep/.test(s)) return 'Biceps';
+    if (/glute|super squat/.test(s)) return 'Glutes';
+    if (/squat|leg ext|quad|jump/.test(s)) return 'Quads';
     if (/tricep/.test(s)) return 'Triceps';
+    if (/curl|bicep/.test(s)) return 'Biceps';
     if (/lateral|delt|shoulder/.test(s)) return 'Side Delts';
+    if (/row|pulldown|lat|pullup|pull-up|chin|carry|carries/.test(s)) return 'Back';
+    if (/chest|pec|fly|press|dip|bench/.test(s)) return 'Chest';
     return '';
   }
 
@@ -1456,20 +1813,38 @@
     ]);
   }
 
-  // Lifts in the program, grouped by workout, plus any that were logged and later removed.
+  // Lifts in the program, grouped by workout, plus swapped/custom lifts and retired lifts.
   function liftChoices() {
     var groups = WORKOUTS.map(function (w) {
       return { label: w.name, lifts: w.lifts.map(function (l) { return { id: l.id, name: l.name }; }) };
+    });
+    var extras = [];
+    var seenExtra = {};
+    LIBRARY.concat(Store.customLifts ? Store.customLifts() : []).forEach(function (l) {
+      if (!l || !l.id || LIFTS[l.id] || seenExtra[l.id]) return;
+      seenExtra[l.id] = true;
+      extras.push({ id: l.id, name: l.name });
     });
     var retired = {};
     var order = [];
     Store.sessions().forEach(function (s) {
       s.items.forEach(function (it) {
-        if (LIFTS[it.liftId] || !hasText(it)) return;
-        if (!retired[it.liftId]) order.push(it.liftId);
-        retired[it.liftId] = it.name;
+        if (!hasText(it)) return;
+        var effId = effectiveLiftId(it);
+        var effName = effectiveLiftName(it);
+        if (!LIFTS[effId] && !seenExtra[effId]) {
+          seenExtra[effId] = true;
+          extras.push({ id: effId, name: effName });
+        }
+        if (!LIFTS[it.liftId] && !retired[it.liftId]) {
+          order.push(it.liftId);
+          retired[it.liftId] = it.name;
+        }
       });
     });
+    if (extras.length) {
+      groups.push({ label: 'Swapped & custom lifts', lifts: extras });
+    }
     if (order.length) {
       groups.push({ label: 'No longer in the program', lifts: order.map(function (id) { return { id: id, name: retired[id] }; }) });
     }
@@ -1522,7 +1897,7 @@
     var thisWeekSess = sessionsInWeek(thisWeekMon);
     var allSets = 0, weekSets = 0;
     var muscleSets = {};
-    Object.keys(LIFT_MUSCLE).forEach(function (id) { muscleSets[LIFT_MUSCLE[id]] = 0; });
+    MUSCLE_GROUPS.forEach(function (m) { muscleSets[m] = 0; });
 
     list.forEach(function (s) {
       s.items.forEach(function (it) {
@@ -1538,7 +1913,7 @@
         var setCount = m && m.sets ? m.sets : (it.done && LIFTS[it.liftId] && LIFTS[it.liftId].sets ? LIFTS[it.liftId].sets : 0);
         if (setCount) {
           weekSets += setCount;
-          var mus = muscleOf(it.liftId, it.name);
+          var mus = effectiveMuscle(it);
           if (mus) muscleSets[mus] = (muscleSets[mus] || 0) + setCount;
         }
       });
@@ -1628,10 +2003,14 @@
     var recent = [];
     var seenLifts = {};
     list.forEach(function (s) {
-      s.items.forEach(function (it) { if (it.nums) seenLifts[it.liftId] = it.name; });
+      s.items.forEach(function (it) {
+        if (!it.nums) return;
+        var effId = effectiveLiftId(it);
+        if (effId) seenLifts[effId] = effectiveLiftName(it);
+      });
     });
     Object.keys(seenLifts).forEach(function (lid) {
-      var chrono = updatesFor(lid).slice().reverse().filter(function (e) { return !e.item.swap; });
+      var chrono = updatesFor(lid).slice().reverse().filter(function (e) { return !e.swappedAway; });
       if (chrono.length < 2) return;
       var prInfo = computeLiftPRs(chrono);
       chrono.forEach(function (e) {
@@ -1642,7 +2021,7 @@
           recent.push({
             date: e.session.date,
             liftId: lid,
-            liftName: (LIFTS[lid] && LIFTS[lid].name) || e.item.name,
+            liftName: seenLifts[lid] || effectiveLiftName(e.item),
             tag: tags[0],
             detail: m.topWeight != null ? fmtNum(m.topWeight) + ' lb \u00d7 ' + m.topReps : m.totalReps + ' reps'
           });
@@ -1702,7 +2081,7 @@
     });
 
     var allEntries = updatesFor(liftId);
-    var swapCount = allEntries.filter(function (e) { return !!(e.item.swap && e.item.swap.trim()); }).length;
+    var swapCount = allEntries.filter(function (e) { return e.swappedAway; }).length;
 
     var rangePills = el('div', { class: 'range-pills', role: 'group', 'aria-label': 'Time range' }, [
       { id: '4w', label: '4W' },
@@ -1737,13 +2116,13 @@
     } else {
       var cutoffDay = historyRange === '4w' ? dayNum(today()) - 28 : (historyRange === '8w' ? dayNum(today()) - 56 : 0);
       var filtered = allEntries.filter(function (e) {
-        if (historyExcludeSwaps && e.item.swap && e.item.swap.trim()) return false;
+        if (historyExcludeSwaps && e.swappedAway) return false;
         if (cutoffDay && dayNum(e.session.date) < cutoffDay) return false;
         return true;
       });
 
       var chronoForPR = (historyExcludeSwaps
-        ? allEntries.filter(function (e) { return !(e.item.swap && e.item.swap.trim()); })
+        ? allEntries.filter(function (e) { return !e.swappedAway; })
         : allEntries).slice().reverse();
       var prInfo = computeLiftPRs(chronoForPR);
 
@@ -1786,12 +2165,16 @@
       var ul = el('ul', { class: 'entries' });
       filtered.forEach(function (e) {
         var pills = setPills(e.item.nums, false);
-        var prev = e.item.nums ? lastNumbers(liftId, e.index) : null;
+        var prev = !e.swappedAway && e.item.nums ? lastNumbers(liftId, e.index) : null;
         var vs = prev ? versus(e.item.nums, prev.item.nums, 'the session before') : '';
         var prTags = prInfo.tagsByIndex[e.index] || [];
         var badges = [];
         prTags.forEach(function (t) { badges.push(el('span', { class: 'pr-badge', text: t })); });
-        if (e.item.swap && e.item.swap.trim()) badges.push(el('span', { class: 'swap-badge', text: 'Swap: ' + e.item.swap.trim() }));
+        if (e.swappedAway && e.item.swap && e.item.swap.trim()) {
+          badges.push(el('span', { class: 'swap-badge', text: 'Used: ' + e.item.swap.trim() }));
+        } else if (e.viaSlot) {
+          badges.push(el('span', { class: 'swap-badge', text: 'Via ' + e.viaSlot }));
+        }
 
         ul.appendChild(el('li', { class: 'entry' }, [
           el('div', { class: 'entry-head' }, [
@@ -1847,6 +2230,7 @@
       var editors = s.items.map(function (it) {
         var chk = el('input', { type: 'checkbox', class: 'check' });
         chk.checked = !!it.done;
+        var bw = isItemBodyweight(it);
         var rows = el('div', { class: 'fix-rows' });
         function reindex() {
           Array.prototype.forEach.call(rows.children, function (row, i) {
@@ -1856,25 +2240,27 @@
         }
         function addSetRow(st) {
           var wIn = el('input', { type: 'text', inputmode: 'decimal', class: 'fix-w', placeholder: 'Weight', autocomplete: 'off' });
-          wIn.value = st && st.w != null ? fmtNum(st.w) : '';
+          wIn.value = !bw && st && st.w != null ? fmtNum(st.w) : '';
           var rIn = el('input', { type: 'text', inputmode: 'numeric', class: 'fix-r', placeholder: 'Reps', autocomplete: 'off' });
           rIn.value = st && st.r != null ? String(st.r) : '';
+          var unitSpan = el('span', { class: 'unit', text: 'lb \u00d7' });
+          if (bw) { wIn.hidden = true; unitSpan.hidden = true; }
           var row = el('div', { class: 'fix-row' }, [
             el('span', { class: 'fix-idx', text: 'S' + (rows.children.length + 1) }),
             wIn,
-            el('span', { class: 'unit', text: 'lb \u00d7' }),
+            unitSpan,
             rIn,
             el('button', { type: 'button', class: 'fix-del', text: '\u00d7', 'aria-label': 'Remove set', onclick: function () { row.remove(); reindex(); } })
           ]);
           rows.appendChild(row);
-          return wIn;
+          return bw ? rIn : wIn;
         }
         var existingSets = setsOf(it.nums);
         existingSets.forEach(addSetRow);
 
         var noteIn = el('input', { type: 'text', class: 'swap-input', placeholder: 'Note (optional)', autocomplete: 'off' });
         noteIn.value = it.text || '';
-        var swapIn = el('input', { type: 'text', class: 'swap-input', placeholder: 'Swapped machine (optional)', autocomplete: 'off' });
+        var swapIn = el('input', { type: 'text', class: 'swap-input', placeholder: 'Swapped lift/machine (optional)', autocomplete: 'off' });
         swapIn.value = it.swap || '';
 
         var card = el('div', { class: 'edit-card' }, [
@@ -1886,7 +2272,7 @@
           el('div', { class: 'fix-actions' }, [
             el('button', { type: 'button', class: 'chip', text: '+ Add set', onclick: function () {
               var lr = rows.lastElementChild;
-              var lw = lr ? parseFloat(String(lr.querySelector('.fix-w').value).replace(',', '.')) : NaN;
+              var lw = !bw && lr ? parseFloat(String(lr.querySelector('.fix-w').value).replace(',', '.')) : NaN;
               var f = addSetRow(isFinite(lw) && lw > 0 ? { w: lw, r: '' } : null);
               try { f.focus(); } catch (e) {}
             } })
@@ -1894,7 +2280,7 @@
           noteIn,
           swapIn
         ]);
-        return { orig: it, chk: chk, rows: rows, noteIn: noteIn, swapIn: swapIn, card: card };
+        return { orig: it, origText: it.text || '', bw: bw, chk: chk, rows: rows, noteIn: noteIn, swapIn: swapIn, card: card };
       });
 
       function saveEdits() {
@@ -1902,14 +2288,16 @@
         var newItems = editors.map(function (ed) {
           var outSets = [];
           Array.prototype.forEach.call(ed.rows.children, function (row) {
-            var wv = parseFloat(String(row.querySelector('.fix-w').value).replace(',', '.'));
+            var wv = ed.bw ? NaN : parseFloat(String(row.querySelector('.fix-w').value).replace(',', '.'));
             var rv = parseInt(String(row.querySelector('.fix-r').value).replace(/[^0-9]/g, ''), 10);
-            if (isFinite(rv) && rv > 0) outSets.push({ w: isFinite(wv) && wv > 0 ? wv : null, r: rv });
+            if (isFinite(rv) && rv > 0) outSets.push({ w: !ed.bw && isFinite(wv) && wv > 0 ? wv : null, r: rv });
           });
           var nums = outSets.length && Reader && Reader.clean ? Reader.clean({ sets: outSets }) : null;
-          var txt = ed.noteIn.value.trim();
-          if (!txt && nums) txt = formatNums(nums);
+          var noteVal = ed.noteIn.value.trim();
+          var txt = (nums && (noteVal === ed.origText.trim() || !noteVal)) ? formatNums(nums) : noteVal;
           if (!nums && txt) nums = readNums(txt, readerHint(LIFTS[ed.orig.liftId]));
+          var swapText = ed.swapIn.value.trim();
+          var matchedSwap = swapText ? findCatalogLift(swapText) : null;
           return {
             liftId: ed.orig.liftId,
             name: ed.orig.name,
@@ -1918,7 +2306,8 @@
             optional: ed.orig.optional,
             done: ed.chk.checked,
             text: txt,
-            swap: ed.swapIn.value.trim(),
+            swap: matchedSwap ? matchedSwap.name : swapText,
+            swapId: matchedSwap ? matchedSwap.id : (swapText && swapText === (ed.orig.swap || '') ? (ed.orig.swapId || '') : ''),
             nums: txt ? nums : null,
             manual: !!(nums && outSets.length)
           };
@@ -1946,9 +2335,10 @@
     s.items.forEach(function (it) {
       var pills = hasText(it) ? setPills(it.nums, false) : null;
       if (hasText(it) && it.nums) {
-        var prev = lastNumbers(it.liftId, index);
+        var effId = effectiveLiftId(it);
+        var prev = lastNumbers(effId, index);
         var vs = prev ? versus(it.nums, prev.item.nums, 'last session') : '';
-        if (vs) compare.push(it.name + ': ' + vs);
+        if (vs) compare.push(effectiveLiftName(it) + ': ' + vs);
       }
       ul.appendChild(el('li', { class: 'entry past' + (it.done ? ' was-done' : '') }, [
         el('span', { class: 'mark', 'aria-hidden': 'true' }),
