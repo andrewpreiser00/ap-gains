@@ -301,7 +301,10 @@ window.PROGRAM = {
     { id: "lib-super-squat-press-one-leg", name: "Super Squat Press (One Leg)", muscle: "Glutes" },
     { id: "lib-incline-dumbbell-press", name: "Incline Dumbbell Press", muscle: "Chest" },
     { id: "lib-incline-bench-dumbbell-curl", name: "Incline Bench Dumbbell Curl", muscle: "Biceps" },
-    { id: "lib-row-machine", name: "Row Machine", muscle: "Back" }
+    { id: "lib-row-machine", name: "Row Machine", muscle: "Back" },
+    { id: "lib-dumbbell-single-leg-squat", name: "Dumbbell Single-Leg Squat", muscle: "Quads", aliases: ["custom-dumbbell-single-leg-squat"] },
+    { id: "lib-calf-extension", name: "Calf Extension", muscle: "Calves", aliases: ["custom-calf-extension"] },
+    { id: "lib-cable-tricep-extension", name: "Cable Tricep Extension", muscle: "Triceps", aliases: ["custom-cable-tricep-extension"] }
   ],
 
   /* Shown on the "How to run it" screen, in this order. */

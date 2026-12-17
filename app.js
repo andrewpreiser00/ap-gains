@@ -307,12 +307,17 @@
   }
 
   function catalogLifts() {
-    var out = [], seen = {};
+    var out = [], seen = {}, seenName = {};
+    function pushEntry(entry) {
+      var nm = String(entry.name || '').trim().toLowerCase();
+      if (!entry.id || seen[entry.id] || (nm && seenName[nm])) return;
+      seen[entry.id] = true;
+      if (nm) seenName[nm] = true;
+      out.push(entry);
+    }
     WORKOUTS.forEach(function (w) {
       w.lifts.forEach(function (l) {
-        if (seen[l.id]) return;
-        seen[l.id] = true;
-        out.push({
+        pushEntry({
           id: l.id,
           name: l.name,
           muscle: l.muscle || muscleOf(l.id, l.name),
@@ -324,9 +329,7 @@
       });
     });
     LIBRARY.forEach(function (l) {
-      if (seen[l.id]) return;
-      seen[l.id] = true;
-      out.push({
+      pushEntry({
         id: l.id,
         name: l.name,
         muscle: l.muscle || muscleOf(l.id, l.name),
@@ -337,9 +340,8 @@
       });
     });
     (Store.customLifts ? Store.customLifts() : []).forEach(function (l) {
-      if (!l || !l.id || seen[l.id]) return;
-      seen[l.id] = true;
-      out.push({
+      if (!l || !l.id) return;
+      pushEntry({
         id: l.id,
         name: l.name,
         muscle: l.muscle || muscleOf(l.id, l.name),
