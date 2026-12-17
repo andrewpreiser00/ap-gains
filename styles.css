@@ -596,19 +596,19 @@ button, a, input, label, select { touch-action: manipulation; }
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 16px;
-  padding: 16px;
+  padding: 14px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 .lift.done:not(.editing) {
   opacity: 0.58;
   border-color: rgba(239, 30, 54, 0.25);
 }
 
-.lift-head { display: flex; gap: 14px; align-items: flex-start; }
+.lift-head { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; }
 .lift-title { flex: 1; min-width: 0; }
-.lift-title h2 { font-size: 21px; line-height: 1.2; font-weight: 800; letter-spacing: -0.01em; }
+.lift-title h2 { font-size: 23px; line-height: 1.14; font-weight: 800; letter-spacing: -0.015em; }
 .lift-title h2 label { display: block; cursor: pointer; }
 .opt {
   display: inline-block;
@@ -622,23 +622,29 @@ button, a, input, label, select { touch-action: manipulation; }
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
-.machine { color: var(--text-2); font-size: 14px; margin-top: 4px; line-height: 1.35; }
-.machine.swapped { color: var(--text); font-weight: 700; }
-.instead { color: var(--text-2); font-size: 13px; margin-top: 2px; }
 .target {
-  display: inline-flex;
-  align-items: center;
-  margin-top: 9px;
-  padding: 4px 10px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid var(--border);
-  font-size: 16px;
-  font-weight: 800;
+  margin-top: 4px;
+  font-size: 13.5px;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.01em;
+  line-height: 1.3;
   color: #FFFFFF;
 }
+.target-sep { color: var(--red); font-weight: 900; }
+.machine { color: var(--text-2); font-size: 12.5px; margin-top: 3px; line-height: 1.32; }
+.machine.swapped { color: var(--text); font-weight: 700; }
+.instead { color: var(--text-2); font-size: 12.5px; margin-top: 3px; line-height: 1.32; }
+.swap-reset-link {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: #D4D7E0;
+  font-size: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.swap-reset-link:active { color: #FFFFFF; }
 
 .check {
   -webkit-appearance: none;
@@ -668,6 +674,19 @@ button, a, input, label, select { touch-action: manipulation; }
   border-width: 0 5px 5px 0;
   transform: rotate(45deg);
 }
+.lift-head .check {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+}
+.lift-head .check:checked::after {
+  left: 10px;
+  top: 4px;
+  width: 7px;
+  height: 14px;
+  border-width: 0 3px 3px 0;
+}
 
 .last {
   display: flex;
@@ -679,8 +698,95 @@ button, a, input, label, select { touch-action: manipulation; }
   border-left: 3px solid rgba(255, 255, 255, 0.25);
   background: rgba(255, 255, 255, 0.03);
 }
-.last-text { font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
-.last-swap { color: var(--text-2); font-size: 14px; }
+.goal-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.goal-badge {
+  flex: none;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: var(--red);
+  color: #FFFFFF;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.goal-text {
+  font-size: 13px;
+  font-weight: 700;
+  color: #F4F5F8;
+  line-height: 1.25;
+  min-width: 0;
+}
+
+.last-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border);
+}
+.last-toggle {
+  width: 100%;
+  min-height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+  font-size: 13px;
+}
+.last-meta {
+  color: #D4D7E0;
+  font-weight: 600;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.last-meta strong {
+  color: #FFFFFF;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.last-chev {
+  display: inline-block;
+  color: var(--text-2);
+  margin-right: 5px;
+  font-size: 12px;
+}
+.last-hint {
+  flex: none;
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.last-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.last-text { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.last-swap { color: var(--text-2); font-size: 13px; }
 .hint {
   font-size: 14px;
   font-weight: 700;
@@ -710,9 +816,17 @@ button, a, input, label, select { touch-action: manipulation; }
 }
 
 .sets-wrap {
+  background: #0B0C10;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 12px;
+  padding: 11px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 9px;
+}
+.sets-wrap .set-in {
+  background: #13141B;
+  border-color: rgba(255, 255, 255, 0.16);
 }
 .sets-bar {
   display: flex;
@@ -870,8 +984,9 @@ button.set-pill.editable {
 button.set-pill.editable:active {
   background: rgba(255, 255, 255, 0.11);
 }
-button.set-pill.editing {
-  border-color: var(--red);
+button.set-pill.editing,
+.set-pill.current {
+  border-color: rgba(239, 30, 54, 0.55);
   background: var(--red-soft);
 }
 .set-idx {
@@ -907,6 +1022,28 @@ button.set-pill.editing {
 
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chips .chip { flex: 1 1 auto; }
+.lift-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 2px;
+}
+.lift-action {
+  background: transparent;
+  border: 0;
+  padding: 4px 2px;
+  min-height: 32px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.lift-action[aria-expanded="true"],
+.lift-action.is-swapped {
+  color: #FFFFFF;
+}
+.lift-action:active { opacity: 0.7; }
 .panel, .fix {
   display: flex;
   flex-direction: column;

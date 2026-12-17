@@ -226,7 +226,7 @@
           onclick: function () { onPick(idx); }
         }, inner);
       }
-      return el('span', { class: 'set-pill' }, inner);
+      return el('span', { class: 'set-pill' + (activeIdx === idx ? ' current' : '') }, inner);
     }));
   }
 
@@ -513,6 +513,11 @@
   }
 
   function capFirst(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
+  function titleCase(s) {
+    return String(s || '').replace(/(^|[\s\-\/,(])([a-z])/g, function (_, sep, ch) {
+      return sep + ch.toUpperCase();
+    });
+  }
 
   // One short hint, only when numbers were read from the previous update.
   function progression(lift, last) {
@@ -997,23 +1002,36 @@
 
       var machineP = el('p', { class: 'machine' });
       var insteadP = el('p', { class: 'instead' });
+      var titleLbl = el('label', { for: 'c-' + uid, text: titleCase(lift.name) });
+      var targetP = null;
+      if (lift.sets && lift.repsLow) {
+        var repsText = (lift.repsLow === lift.repsHigh ? String(lift.repsLow) : (lift.repsLow + '\u2013' + lift.repsHigh)) + ' reps';
+        targetP = el('p', { class: 'target' }, [
+          plural(lift.sets, 'set', 'sets'),
+          el('span', { class: 'target-sep', text: ' / ', 'aria-hidden': 'true' }),
+          repsText
+        ]);
+      } else if (lift.target) {
+        targetP = el('p', { class: 'target', text: lift.target });
+      }
 
       var head = el('div', { class: 'lift-head' }, [
-        chk,
         el('div', { class: 'lift-title' }, [
           lift.optional ? el('span', { class: 'opt', text: lift.optional }) : null,
-          el('h2', null, [el('label', { for: 'c-' + uid, text: lift.name })]),
+          el('h2', null, [titleLbl]),
+          targetP,
           machineP,
-          insteadP,
-          lift.target ? el('p', { class: 'target', text: lift.target }) : null
-        ])
+          insteadP
+        ]),
+        chk
       ]);
       li.appendChild(head);
 
+      var goalHost = el('div', { class: 'goal-host', hidden: true });
       var lastHost = el('div', { class: 'last-host', hidden: true });
-      var tipEl = el('p', { class: 'hint', hidden: true });
+      li.appendChild(goalHost);
       li.appendChild(lastHost);
-      li.appendChild(tipEl);
+      var lastOpen = false;
 
       var defaultSets = lift.sets || 3;
       var editingIdx = -1;
@@ -1093,11 +1111,11 @@
         doneNote
       ]));
 
-      var swapBtn = el('button', { type: 'button', class: 'chip', text: 'Swap lift', 'aria-expanded': 'false' });
+      var swapBtn = el('button', { type: 'button', class: 'lift-action', text: '\u2194 Swap lift', 'aria-expanded': 'false' });
       var whyBtn = (lift.why || lift.cues)
-        ? el('button', { type: 'button', class: 'chip', text: 'Why and how', 'aria-expanded': 'false' })
+        ? el('button', { type: 'button', class: 'lift-action', text: 'Why & how', 'aria-expanded': 'false' })
         : null;
-      li.appendChild(el('div', { class: 'chips' }, [swapBtn, whyBtn]));
+      li.appendChild(el('div', { class: 'lift-actions' }, [swapBtn, whyBtn]));
 
       var swapActiveBar = el('div', { class: 'swap-active-bar', hidden: true });
       var swapSearch = el('input', {
@@ -1172,47 +1190,124 @@
 
       function drawMachine(cur) {
         var swap = cur && cur.swap ? cur.swap.trim() : '';
+        var activeTitle = titleCase(swap || lift.name);
+        titleLbl.textContent = activeTitle;
+        chk.setAttribute('aria-label', 'Done: ' + activeTitle);
+        insteadP.textContent = '';
         if (swap) {
-          machineP.textContent = 'Today: ' + swap;
-          machineP.classList.add('swapped');
-          insteadP.textContent = lift.machine ? 'Instead of ' + lift.machine : 'Instead of ' + lift.name;
+          machineP.textContent = '';
+          machineP.classList.remove('swapped');
+          machineP.hidden = true;
+          add(insteadP, [
+            'Swapped for ' + titleCase(lift.name) + ' \u00b7 ',
+            el('button', {
+              type: 'button',
+              class: 'swap-reset-link',
+              text: 'Reset',
+              onclick: function () { chooseSwap(null); }
+            })
+          ]);
           insteadP.hidden = false;
         } else {
           machineP.textContent = lift.machine;
           machineP.classList.remove('swapped');
+          machineP.hidden = !machineP.textContent;
           insteadP.hidden = true;
         }
-        machineP.hidden = !machineP.textContent;
       }
 
-      function drawLast(cur) {
+      function fmtCompactSet(s) {
+        if (!s) return '';
+        return s.w != null ? fmtNum(s.w) + '\u00d7' + s.r : plural(s.r, 'rep', 'reps');
+      }
+
+      function bestPrevSet(prevSets) {
+        if (!prevSets || !prevSets.length) return null;
+        return prevSets.reduce(function (best, s) {
+          var bw = best.w != null ? best.w : -1;
+          var sw = s.w != null ? s.w : -1;
+          if (sw !== bw) return sw > bw ? s : best;
+          return s.r > best.r ? s : best;
+        }, prevSets[0]);
+      }
+
+      function drawLast(cur, activeIdx, setsCount, targetSets) {
         var sw = currentSwapLift(cur);
         var swapName = cur && cur.swap ? cur.swap.trim() : '';
         var targetId = cur ? effectiveLiftId({ liftId: lift.id, swap: swapName, swapId: cur.swapId }) : lift.id;
         var last = targetId ? lastUpdate(targetId) : null;
-        lastHost.textContent = '';
-        if (last) {
-          var lastPills = last.item.nums ? setPills(last.item.nums, false) : null;
-          var label = (sw || swapName)
-            ? 'Last time on ' + (sw ? sw.name : swapName) + ', ' + fmtDate(last.session.date)
-            : 'Last time, ' + fmtDate(last.session.date);
-          lastHost.appendChild(el('div', { class: 'last' }, [
-            el('span', { class: 'k', text: label }),
-            lastPills || el('span', { class: 'last-text', text: last.item.text }),
-            !(sw || swapName) && last.item.swap ? el('span', { class: 'last-swap', text: 'Used: ' + last.item.swap }) : null
-          ]));
-          lastHost.hidden = false;
-        } else {
-          lastHost.hidden = true;
-        }
+
+        goalHost.textContent = '';
         var tip = progression(lift, last);
         if (tip) {
-          tipEl.textContent = tip;
-          tipEl.hidden = false;
+          var addWeight = tip.indexOf('Add weight') === 0;
+          goalHost.appendChild(el('div', { class: 'goal-bar' }, [
+            el('span', { class: 'goal-badge', text: addWeight ? 'ADD WEIGHT' : 'BEAT REPS' }),
+            el('span', { class: 'goal-text', text: addWeight ? 'Smallest jump today' : 'Same weight, +1 rep' })
+          ]));
+          goalHost.hidden = false;
         } else {
-          tipEl.textContent = '';
-          tipEl.hidden = true;
+          goalHost.hidden = true;
         }
+
+        lastHost.textContent = '';
+        if (!last) {
+          lastHost.hidden = true;
+          return;
+        }
+
+        var prevSets = setsOf(last.item.nums);
+        var dateLabel = fmtDate(last.session.date);
+        var isEntering = editingIdx >= 0 || setsCount < targetSets;
+        var hasSetFocus = prevSets.length > 0 && activeIdx >= 0 && activeIdx < prevSets.length && isEntering;
+
+        var leftNodes = [el('span', { class: 'last-chev', text: lastOpen ? '\u25be' : '\u25b8', 'aria-hidden': 'true' })];
+        if (lastOpen) {
+          var openHead = (sw || swapName)
+            ? (sw ? sw.name : swapName) + ' \u00b7 ' + dateLabel
+            : 'Last \u00b7 ' + dateLabel + (prevSets.length ? ' \u00b7 ' + plural(prevSets.length, 'set', 'sets') : '');
+          leftNodes.push(el('span', { text: openHead }));
+        } else if (hasSetFocus) {
+          leftNodes.push(el('span', { text: dateLabel + ' \u00b7 ' }));
+          leftNodes.push(el('strong', { text: 'S' + (activeIdx + 1) + ': ' + fmtCompactSet(prevSets[activeIdx]) }));
+        } else if (prevSets.length) {
+          leftNodes.push(el('span', { text: dateLabel + ' \u00b7 ' }));
+          leftNodes.push(el('strong', { text: 'Top: ' + fmtCompactSet(bestPrevSet(prevSets)) }));
+        } else {
+          leftNodes.push(el('span', { text: dateLabel + ' \u00b7 Tap for note' }));
+        }
+
+        var rightHint = lastOpen ? 'Hide' : (prevSets.length ? 'All sets' : 'View');
+
+        var toggleBtn = el('button', {
+          type: 'button',
+          class: 'last-toggle',
+          'aria-expanded': lastOpen ? 'true' : 'false',
+          onclick: function () {
+            lastOpen = !lastOpen;
+            var latest = getItem(lift.id);
+            var latestSets = setsOf(latest && latest.nums);
+            var curTarget = Math.max(targetSetsOf(latest), latestSets.length || 0, 1);
+            var idx = editingIdx >= 0 ? editingIdx : latestSets.length;
+            drawLast(latest, idx, latestSets.length, curTarget);
+          }
+        }, [
+          el('span', { class: 'last-meta' }, leftNodes),
+          el('span', { class: 'last-hint', text: rightHint })
+        ]);
+
+        var boxChildren = [toggleBtn];
+        if (lastOpen) {
+          var hiIdx = hasSetFocus ? activeIdx : -1;
+          var lastPills = last.item.nums ? setPills(last.item.nums, true, null, hiIdx) : null;
+          boxChildren.push(el('div', { class: 'last-drawer' }, [
+            lastPills || el('p', { class: 'last-text', text: last.item.text }),
+            !(sw || swapName) && last.item.swap ? el('p', { class: 'last-swap', text: 'Used: ' + last.item.swap }) : null
+          ]));
+        }
+
+        lastHost.appendChild(el('div', { class: 'last-bar' }, boxChildren));
+        lastHost.hidden = false;
       }
 
       function chooseSwap(chosen) {
@@ -1335,8 +1430,10 @@
         li.classList.toggle('done', done);
         if (chk.checked !== done) chk.checked = done;
         drawMachine(cur);
-        drawLast(cur);
-        swapBtn.textContent = cur && cur.swap && cur.swap.trim() ? 'Swapped \u00b7 Change' : 'Swap lift';
+
+        var isSwapped = !!(cur && cur.swap && cur.swap.trim());
+        swapBtn.textContent = isSwapped ? '\u2194 Change lift' : '\u2194 Swap lift';
+        swapBtn.classList.toggle('is-swapped', isSwapped);
         if (!swapBox.hidden) renderSwapPanel(cur);
 
         var bw = currentIsBodyweight(cur);
@@ -1349,7 +1446,10 @@
         var target = Math.max(targetSetsOf(cur), sets.length || 0, 1);
         if (editingIdx >= sets.length) editingIdx = -1;
 
-        setsStatus.textContent = 'Sets \u00b7 ' + sets.length + ' of ' + target;
+        var activeIdx = editingIdx >= 0 ? editingIdx : sets.length;
+        drawLast(cur, activeIdx, sets.length, target);
+
+        setsStatus.textContent = 'Logged \u00b7 ' + sets.length + '/' + target;
         stepVal.textContent = plural(target, 'set', 'sets');
         stepMinus.disabled = target <= 1;
         stepPlus.disabled = target >= 20;
